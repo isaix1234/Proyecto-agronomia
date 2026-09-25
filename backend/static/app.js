@@ -1,0 +1,1516 @@
+/**
+ * AgroVision E9 — Lógica Frontend Interactiva, Biometría Facial y Feedback por Voz
+ * Compatible con escritorio y dispositivos móviles.
+ */
+
+// Estado global de la aplicación
+const AppState = {
+    tabActual: 'monitoreo',
+    camaras: [],
+    usuarios: [],
+    roles: [],
+    modoFoto: 'camara', // 'archivo' | 'camara' | 'tapo'
+    tipoCaptura: 'rafaga', // 'rafaga' (5 poses multi-vector) | 'unica'
+    webcamStream: null,
+    capturedBase64: null,
+    serverIp: '127.0.0.1',
+    audioDestino: 'estacion', // 'estacion' (Bocina física en puerta) | 'silencio'
+    ultimoTimestampHablado: 0,
+    ultimoSujetoHablado: '',
+    
+    // Configuración y estado de la Ráfaga Guiada (5 Poses)
+    poseActual: 0,
+    posesCapturadas: [],
+    rafagaEnProgreso: false,
+    intervalAnalisisPosicion: null,
+    posesConfig: [
+        { id: 0, nombre: "Frente", titulo: "Paso 1 de 5: Mira directo al frente", voz: "Por favor, mira directo a la cámara", instruccion: "Rostro neutro de frente" },
+        { id: 1, nombre: "Giro Izq", titulo: "Paso 2 de 5: Gira suavemente a la izquierda", voz: "Gira lentamente la cabeza a la izquierda", instruccion: "Giro sutil a la izquierda" },
+        { id: 2, nombre: "Giro Der", titulo: "Paso 3 de 5: Gira suavemente a la derecha", voz: "Ahora gira lentamente a la derecha", instruccion: "Giro sutil a la derecha" },
+        { id: 3, nombre: "Ángulo", titulo: "Paso 4 de 5: Inclina suavemente la cabeza", voz: "Inclina suavemente la cabeza hacia arriba", instruccion: "Inclinación vertical" },
+        { id: 4, nombre: "Distancia", titulo: "Paso 5 de 5: Acércate un poco a la cámara", voz: "Acércate un paso a la cámara", instruccion: "Acercamiento a la lente" }
+    ]
+};
+
+// =============================================================================
+// 1. INICIALIZACIÓN
+// =============================================================================
+document.addEventListener('DOMContentLoaded', () => {
+    obtenerInfoServidor();
+    cargarRolesSelect();
+    cambiarTab('monitoreo');
+
+    // Polling del último reconocimiento facial en puerta cada 1.5 segundos
+    setInterval(consultarUltimoAccesoBiometrico, 1500);
+
+    // Auto-refresco de métricas generales cada 10 segundos
+    setInterval(() => {
+        if (AppState.tabActual === 'monitoreo') {
+            actualizarMetricasGenerales();
+        }
+    }, 10000);
+});
+
+async function obtenerInfoServidor() {
+    try {
+        const res = await fetch('/api/info');
+        const data = await res.json();
+        if (data.success) {
+            AppState.serverIp = data.ip_local;
+            const ipDisplay = `${data.ip_local}:${data.puerto}`;
+            const headerIp = document.getElementById('header-ip-text');
+            const desktopIp = document.getElementById('desktop-server-ip');
+            if (headerIp) headerIp.textContent = ipDisplay;
+            if (desktopIp) desktopIp.textContent = ipDisplay;
+        }
+    } catch (e) {
+        console.warn('No se pudo obtener información del servidor:', e);
+    }
+}
+
+// =============================================================================
+// 2. NAVEGACIÓN Y CAMBIO DE PESTAÑAS
+// =============================================================================
+function cambiarTab(tabName) {
+    AppState.tabActual = tabName;
+
+    const tabs = ['monitoreo', 'camaras', 'usuarios', 'roles'];
+    tabs.forEach(t => {
+        const sec = document.getElementById(`tab-${t}`);
+        if (sec) {
+            if (t === tabName) sec.classList.remove('hidden');
+            else sec.classList.add('hidden');
+        }
+    });
+
+    // Botones Desktop
+    tabs.forEach(t => {
+        const btn = document.getElementById(`nav-btn-${t}`);
+        if (btn) {
+            if (t === tabName) {
+                btn.className = "nav-item-btn w-full flex items-center gap-3.5 px-3.5 py-3 rounded-xl text-sm font-semibold transition-all duration-200 bg-emerald-500/15 text-emerald-400 border border-emerald-500/30";
+            } else {
+                btn.className = "nav-item-btn w-full flex items-center gap-3.5 px-3.5 py-3 rounded-xl text-sm font-medium transition-all duration-200 text-slate-300 hover:text-white hover:bg-slate-800/60 border border-transparent";
+            }
+        }
+    });
+
+    // Botones Móvil
+    tabs.forEach(t => {
+        const mobBtn = document.getElementById(`mob-nav-${t}`);
+        if (mobBtn) {
+            if (t === tabName) {
+                mobBtn.className = "mob-item-btn flex flex-col items-center text-emerald-400 py-1 px-2 transition";
+            } else {
+                mobBtn.className = "mob-item-btn flex flex-col items-center text-slate-400 hover:text-slate-200 py-1 px-2 transition";
+            }
+        }
+    });
+
+    const titles = {
+        monitoreo: { title: "Monitoreo en Vivo", subtitle: "Transmisión en tiempo real de áreas críticas y control perimetral" },
+        camaras: { title: "Gestión de Cámaras", subtitle: "Configuración de cámaras Tapo C200, clasificación por función y PTZ" },
+        usuarios: { title: "Registro de Personal", subtitle: "Directorio de estudiantes, docentes y biometría facial" },
+        roles: { title: "Roles y Permisos", subtitle: "Matriz de control de acceso por colorimetría de zonas ArUco" }
+    };
+
+    const headerTitle = document.getElementById('header-title');
+    const headerSubtitle = document.getElementById('header-subtitle');
+    if (headerTitle && titles[tabName]) headerTitle.textContent = titles[tabName].title;
+    if (headerSubtitle && titles[tabName]) headerSubtitle.textContent = titles[tabName].subtitle;
+
+    if (tabName === 'monitoreo') cargarGridMonitoreo();
+    else if (tabName === 'camaras') cargarTablaCamaras();
+    else if (tabName === 'usuarios') {
+        cargarUsuarios();
+        cargarRolesSelect();
+        cargarSelectorCamarasTapo();
+        setModoFoto(AppState.modoFoto);
+        setTipoCaptura(AppState.tipoCaptura);
+    }
+    else if (tabName === 'roles') cargarRolesCards();
+
+    if (tabName !== 'usuarios') {
+        detenerWebcam();
+        detenerMonitoreoPosicion();
+    }
+}
+
+function recargarDatosTabActual() {
+    cambiarTab(AppState.tabActual);
+    mostrarToast("Datos actualizados", "info");
+}
+
+// =============================================================================
+// 3. PESTAÑA: MONITOREO EN VIVO Y FEEDBACK BIOMÉTRICO
+// =============================================================================
+async function cargarGridMonitoreo() {
+    const grid = document.getElementById('grid-camaras');
+    if (!grid) return;
+
+    try {
+        const res = await fetch('/api/camaras');
+        const json = await res.json();
+        if (!json.success) throw new Error(json.error);
+
+        AppState.camaras = json.data;
+        renderizarGridCamaras(json.data);
+        actualizarMetricasGenerales();
+    } catch (e) {
+        console.error('Error cargando cámaras:', e);
+        grid.innerHTML = `
+            <div class="col-span-full py-12 text-center text-rose-400 glass-card rounded-2xl">
+                <p class="font-semibold">Error al cargar las cámaras</p>
+                <p class="text-xs text-slate-400 mt-1">${e.message}</p>
+                <button onclick="cargarGridMonitoreo()" class="mt-3 px-3 py-1.5 rounded-lg bg-slate-800 text-xs text-white">Reintentar</button>
+            </div>
+        `;
+    }
+}
+
+function renderizarGridCamaras(camaras) {
+    const grid = document.getElementById('grid-camaras');
+    const contador = document.getElementById('contador-cuadricula');
+    if (!grid) return;
+
+    if (contador) contador.textContent = `${camaras.length} fuente(s)`;
+
+    if (camaras.length === 0) {
+        grid.innerHTML = `
+            <div class="col-span-full py-16 text-center text-slate-400 glass-card rounded-2xl border border-dashed border-slate-800">
+                <div class="inline-flex p-3 rounded-full bg-slate-900 mb-3 text-emerald-400">
+                    <svg class="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z"></path>
+                    </svg>
+                </div>
+                <h4 class="text-base font-bold text-white mb-1">No hay cámaras registradas</h4>
+                <p class="text-xs text-slate-400 max-w-sm mx-auto mb-4">Agrega tu cámara Tapo C200 mediante RTSP para iniciar el monitoreo de laboratorio en vivo.</p>
+                <button onclick="abrirModalCamara()" class="px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-slate-950 font-bold text-xs transition">
+                    + Configurar Primera Cámara
+                </button>
+            </div>
+        `;
+        return;
+    }
+
+    grid.innerHTML = camaras.map(cam => {
+        const streamUrl = `/api/camaras/stream/${cam.id}`;
+        const esAcceso = (cam.funcion === "ACCESO_PUERTA");
+
+        const funcionBadge = esAcceso
+            ? `<span class="text-[10px] px-2 py-0.5 rounded-full font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">🚪 Acceso Biométrico</span>`
+            : `<span class="text-[10px] px-2 py-0.5 rounded-full font-bold bg-amber-500/20 text-amber-300 border border-amber-500/30">🔬 Supervisión / ArUco</span>`;
+
+        return `
+            <div class="glass-card rounded-2xl overflow-hidden border border-slate-800 flex flex-col transition hover:border-slate-700 shadow-xl">
+                <!-- Encabezado de la Tarjeta de Video -->
+                <div class="px-4 py-3 bg-slate-900/90 border-b border-slate-800 flex items-center justify-between">
+                    <div class="flex items-center space-x-2.5 truncate">
+                        <span class="flex h-2.5 w-2.5 relative shrink-0">
+                            <span class="${cam.activa ? 'animate-ping' : ''} absolute inline-flex h-full w-full rounded-full ${cam.activa ? 'bg-emerald-400' : 'bg-slate-600'} opacity-75"></span>
+                            <span class="relative inline-flex rounded-full h-2.5 w-2.5 ${cam.activa ? 'bg-emerald-500' : 'bg-slate-600'}"></span>
+                        </span>
+                        <span class="font-bold text-sm text-white truncate">${cam.nombre}</span>
+                    </div>
+                    ${funcionBadge}
+                </div>
+
+                <!-- Visor de Streaming con Bounding Boxes In-Stream -->
+                <div class="relative bg-black aspect-video flex items-center justify-center overflow-hidden group">
+                    ${cam.activa ? `
+                        <img 
+                            src="${streamUrl}" 
+                            alt="${cam.nombre}" 
+                            class="w-full h-full object-contain transition-opacity duration-300"
+                            onerror="this.style.opacity='0.4'; setTimeout(() => { this.src = '${streamUrl}?t=' + Date.now(); this.style.opacity='1'; }, 2000);"
+                        />
+                    ` : `
+                        <div class="text-center p-6 text-slate-500">
+                            <svg class="w-10 h-10 mx-auto mb-2 opacity-50" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M18.364 18.364A9 9 0 005.636 5.636m12.728 12.728A9 9 0 015.636 5.636m12.728 12.728L5.636 5.636"></path>
+                            </svg>
+                            <p class="text-xs font-semibold">Cámara Desactivada</p>
+                        </div>
+                    `}
+
+                    <!-- Controles PTZ Rápidos sobre el video -->
+                    <div class="absolute bottom-2 left-2 flex items-center gap-1 bg-slate-950/85 p-1.5 rounded-xl backdrop-blur-md border border-slate-700/80 shadow-lg z-10 transition">
+                        <button onclick="controlarPTZ(${cam.id}, 'left')" title="Girar Izquierda" class="p-1 px-2 rounded-lg bg-slate-800 hover:bg-emerald-600 hover:text-slate-950 text-slate-200 text-xs font-bold transition active:scale-95">◀</button>
+                        <div class="flex flex-col gap-0.5">
+                            <button onclick="controlarPTZ(${cam.id}, 'up')" title="Inclinar Arriba" class="p-0.5 px-2 rounded-md bg-slate-800 hover:bg-emerald-600 hover:text-slate-950 text-slate-200 text-[10px] font-bold transition active:scale-95">▲</button>
+                            <button onclick="controlarPTZ(${cam.id}, 'down')" title="Inclinar Abajo" class="p-0.5 px-2 rounded-md bg-slate-800 hover:bg-emerald-600 hover:text-slate-950 text-slate-200 text-[10px] font-bold transition active:scale-95">▼</button>
+                        </div>
+                        <button onclick="controlarPTZ(${cam.id}, 'reset')" title="Centrar / Reset" class="p-1 px-2 rounded-lg bg-slate-800 hover:bg-teal-600 hover:text-slate-950 text-slate-200 text-xs font-bold transition active:scale-95">●</button>
+                        <button onclick="controlarPTZ(${cam.id}, 'right')" title="Girar Derecha" class="p-1 px-2 rounded-lg bg-slate-800 hover:bg-emerald-600 hover:text-slate-950 text-slate-200 text-xs font-bold transition active:scale-95">▶</button>
+                    </div>
+
+                    <!-- Botón de Pantalla Completa -->
+                    <div class="absolute bottom-2 right-2 flex gap-1.5 z-10">
+                        <button onclick="pantallaCompletaVideo(this)" title="Pantalla completa" class="p-1.5 rounded-lg bg-slate-900/80 hover:bg-slate-800 text-white border border-slate-700 transition">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 8V4m0 0h4M4 4l5 5m11-1V4m0 0h-4m4 0l-5 5M4 16v4m0 0h4m-4 0l5-5m11 5l-5-5m5 5v-4m0 4h-4"></path>
+                            </svg>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Barra de Metadatos Inferior -->
+                <div class="px-4 py-2.5 bg-slate-900/60 border-t border-slate-800/80 flex items-center justify-between text-xs text-slate-400">
+                    <div class="flex items-center space-x-2">
+                        <span class="font-mono text-slate-300">${cam.ip_camara}:${cam.puerto}</span>
+                        <span class="text-slate-600">•</span>
+                        <span class="text-[11px] font-mono text-emerald-400">${cam.tipo_stream}</span>
+                    </div>
+                    <div class="flex items-center space-x-1.5">
+                        <span class="text-slate-500">Estado:</span>
+                        <span class="font-semibold text-slate-200">${cam.stream_status || (cam.activa ? 'En vivo' : 'Inactiva')}</span>
+                    </div>
+                </div>
+            </div>
+        `;
+    }).join('');
+}
+
+function pantallaCompletaVideo(btn) {
+    const container = btn.closest('.aspect-video');
+    if (!container) return;
+    if (!document.fullscreenElement) {
+        container.requestFullscreen().catch(err => {
+            mostrarToast("No se pudo entrar a pantalla completa", "error");
+        });
+    } else {
+        document.exitFullscreen();
+    }
+}
+
+// =============================================================================
+// SÍNTESIS DE VOZ Y POLLING DE ACCESO EN PUERTA
+// =============================================================================
+async function consultarUltimoAccesoBiometrico() {
+    try {
+        const res = await fetch('/api/acceso/ultimo_reconocimiento');
+        const json = await res.json();
+        if (!json.success || !json.reconocimiento) return;
+
+        const rec = json.reconocimiento;
+        actualizarCardAcceso(rec);
+
+        // Control de actualización visual en tarjeta de acceso
+        const ahora = Date.now();
+        const personaClave = `${rec.estado}_${rec.nombre}`;
+        
+        // Si la bocina de la estación está activa y se requiere un aviso adicional:
+        if (AppState.audioDestino === 'estacion' && (ahora - AppState.ultimoTimestampHablado > 8000 || AppState.ultimoSujetoHablado !== personaClave)) {
+            AppState.ultimoTimestampHablado = ahora;
+            AppState.ultimoSujetoHablado = personaClave;
+            // El backend ya emite por speaker_engine en el flujo MJPEG.
+            // Para clientes web móviles, no reproducimos localmente para evitar que suene en el teléfono.
+        }
+    } catch (e) {
+        // Silenciar errores menores de polling
+    }
+}
+
+function actualizarCardAcceso(rec) {
+    const nameEl = document.getElementById('access-user-name');
+    const badgeEl = document.getElementById('access-badge-status');
+    const detailsEl = document.getElementById('access-user-details');
+    const avatarEl = document.getElementById('access-avatar-icon');
+    const cardEl = document.getElementById('live-access-card');
+
+    if (!nameEl || !badgeEl || !detailsEl) return;
+
+    if (rec.estado === 'AUTORIZADO') {
+        nameEl.textContent = rec.nombre;
+        nameEl.className = "text-base md:text-lg font-bold text-emerald-400 tracking-tight";
+        badgeEl.textContent = `✓ ACCESO AUTORIZADO (${rec.confianza}%)`;
+        badgeEl.className = "px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/40";
+        detailsEl.textContent = `Rol: ${rec.rol} • Cámara: ${rec.camara_nombre} • Hora: ${rec.timestamp}`;
+        if (avatarEl) avatarEl.textContent = "✅";
+        if (cardEl) {
+            cardEl.className = "glass-card rounded-2xl p-4 md:p-5 border border-emerald-500/40 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 transition-all duration-300 bg-gradient-to-r from-emerald-950/40 via-slate-900/80 to-emerald-950/40 shadow-2xl shadow-emerald-500/10";
+        }
+    } else {
+        nameEl.textContent = "Persona No Identificada";
+        nameEl.className = "text-base md:text-lg font-bold text-rose-400 tracking-tight";
+        badgeEl.textContent = `⚠ ACCESO DENEGADO / INTRUSO`;
+        badgeEl.className = "px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-rose-500/20 text-rose-300 border border-rose-500/40 animate-pulse";
+        detailsEl.textContent = `Cámara: ${rec.camara_nombre} • Hora: ${rec.timestamp} • No registrado en base de datos`;
+        if (avatarEl) avatarEl.textContent = "⛔";
+        if (cardEl) {
+            cardEl.className = "glass-card rounded-2xl p-4 md:p-5 border border-rose-500/40 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 transition-all duration-300 bg-gradient-to-r from-rose-950/40 via-slate-900/80 to-rose-950/40 shadow-2xl shadow-rose-500/10";
+        }
+    }
+}
+
+// EMISIÓN DE VOZ EN ALTAVOZ DE LA ESTACIÓN / PUERTA
+async function emitirVoz(frase) {
+    if (AppState.audioDestino === 'silencio') return;
+
+    try {
+        await fetch('/api/acceso/emitir_voz', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ mensaje: frase })
+        });
+    } catch (e) {
+        console.warn("No se pudo enviar instrucción de voz al servidor:", e);
+    }
+}
+
+function toggleAudioDestino() {
+    const btn = document.getElementById('btn-toggle-voz');
+    const icon = document.getElementById('voice-icon');
+    const text = document.getElementById('voice-text');
+
+    if (AppState.audioDestino === 'estacion') {
+        AppState.audioDestino = 'silencio';
+        if (icon) icon.textContent = "🔇";
+        if (text) text.textContent = "Bocina Silenciada";
+        if (btn) btn.className = "inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-semibold bg-slate-800 text-slate-400 border border-slate-700 transition";
+        mostrarToast("Bocina de la puerta silenciada", "info");
+    } else {
+        AppState.audioDestino = 'estacion';
+        if (icon) icon.textContent = "🔊";
+        if (text) text.textContent = "Bocina en Puerta: Activa";
+        if (btn) btn.className = "inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-semibold bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 hover:bg-emerald-500/30 transition shadow-sm";
+        mostrarToast("Bocina física de la estación activada", "info");
+    }
+}
+
+async function probarBocinaEstacion() {
+    mostrarToast("Enviando audio de prueba a la bocina de la puerta...", "info");
+    await emitirVoz("Acceso autorizado. Altavoz de la estación en línea.");
+}
+
+async function controlarPTZ(camId, accion) {
+    try {
+        const res = await fetch(`/api/camaras/${camId}/control_ptz`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ action: accion })
+        });
+        const json = await res.json();
+        if (json.success) {
+            mostrarToast(`PTZ: ${json.message}`, "info");
+        } else {
+            mostrarToast(json.error, "error");
+        }
+    } catch (e) {
+        mostrarToast("Error enviando comando PTZ", "error");
+    }
+}
+
+async function actualizarMetricasGenerales() {
+    try {
+        const [resCam, resUsr] = await Promise.all([
+            fetch('/api/camaras'),
+            fetch('/api/usuarios')
+        ]);
+        const dataCam = await resCam.json();
+        const dataUsr = await resUsr.json();
+
+        if (dataCam.success) {
+            const activas = dataCam.data.filter(c => c.activa).length;
+            const acceso = dataCam.data.filter(c => c.funcion === 'ACCESO_PUERTA').length;
+            const elCam = document.getElementById('stat-camaras-activas');
+            const elAcc = document.getElementById('stat-camaras-acceso');
+            if (elCam) elCam.textContent = activas;
+            if (elAcc) elAcc.textContent = acceso;
+        }
+
+        if (dataUsr.success) {
+            const elUsr = document.getElementById('stat-usuarios-total');
+            if (elUsr) elUsr.textContent = dataUsr.data.length;
+        }
+    } catch (e) {
+        console.warn('Error al actualizar métricas:', e);
+    }
+}
+
+// =============================================================================
+// 4. PESTAÑA: GESTIÓN DE CÁMARAS
+// =============================================================================
+async function cargarTablaCamaras() {
+    const tbody = document.getElementById('tabla-camaras-body');
+    if (!tbody) return;
+
+    try {
+        const res = await fetch('/api/camaras');
+        const json = await res.json();
+        if (!json.success) throw new Error(json.error);
+
+        AppState.camaras = json.data;
+
+        if (json.data.length === 0) {
+            tbody.innerHTML = `
+                <tr>
+                    <td colspan="7" class="px-5 py-8 text-center text-slate-500 text-xs">
+                        No hay cámaras configuradas actualmente.
+                    </td>
+                </tr>
+            `;
+            return;
+        }
+
+        tbody.innerHTML = json.data.map(cam => {
+            const esAcceso = (cam.funcion === "ACCESO_PUERTA");
+            return `
+                <tr class="hover:bg-slate-800/40 transition">
+                    <td class="px-5 py-4 font-semibold text-white">
+                        ${cam.nombre}
+                    </td>
+                    <td class="px-5 py-4">
+                        <span class="text-xs px-2.5 py-1 rounded-md font-medium border ${esAcceso ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/30' : 'bg-amber-500/20 text-amber-300 border-amber-500/30'}">
+                            ${esAcceso ? 'Acceso Biometría' : 'Supervisión Lab'}
+                        </span>
+                    </td>
+                    <td class="px-5 py-4 font-mono text-xs text-slate-300">
+                        ${cam.ip_camara}:${cam.puerto}
+                    </td>
+                    <td class="px-5 py-4">
+                        <span class="text-xs px-2.5 py-1 rounded-md bg-slate-800 border border-slate-700 text-slate-200">
+                            ${cam.ubicacion_zona}
+                        </span>
+                    </td>
+                    <td class="px-5 py-4 font-mono text-xs text-emerald-400">
+                        ${cam.tipo_stream}
+                    </td>
+                    <td class="px-5 py-4">
+                        <button onclick="toggleCamara(${cam.id})" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold transition ${cam.activa ? 'bg-emerald-500/20 text-emerald-400 hover:bg-emerald-500/30' : 'bg-slate-800 text-slate-400 hover:bg-slate-700'}">
+                            <span class="w-1.5 h-1.5 rounded-full ${cam.activa ? 'bg-emerald-400' : 'bg-slate-500'}"></span>
+                            ${cam.activa ? 'Activa' : 'Inactiva'}
+                        </button>
+                    </td>
+                    <td class="px-5 py-4 text-right space-x-1.5">
+                        <!-- PTZ Buttons -->
+                        <button onclick="controlarPTZ(${cam.id}, 'left')" class="p-1 px-2 rounded-lg bg-slate-800 hover:bg-emerald-600 hover:text-slate-950 text-slate-200 text-xs font-bold transition" title="PTZ Izquierda">◀</button>
+                        <button onclick="controlarPTZ(${cam.id}, 'reset')" class="p-1 px-2 rounded-lg bg-slate-800 hover:bg-teal-600 hover:text-slate-950 text-slate-200 text-xs font-bold transition" title="PTZ Centrar">●</button>
+                        <button onclick="controlarPTZ(${cam.id}, 'right')" class="p-1 px-2 rounded-lg bg-slate-800 hover:bg-emerald-600 hover:text-slate-950 text-slate-200 text-xs font-bold transition" title="PTZ Derecha">▶</button>
+                        <button onclick="cambiarTab('monitoreo')" class="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 transition" title="Ver en vivo">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path>
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"></path>
+                            </svg>
+                        </button>
+                        <button onclick="eliminarCamara(${cam.id})" class="p-1.5 rounded-lg bg-rose-500/20 hover:bg-rose-500/30 text-rose-400 transition" title="Eliminar cámara">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path>
+                            </svg>
+                        </button>
+                    </td>
+                </tr>
+            `;
+        }).join('');
+    } catch (e) {
+        console.error('Error al cargar tabla de cámaras:', e);
+    }
+}
+
+function abrirModalCamara() {
+    const modal = document.getElementById('modal-camara');
+    if (modal) modal.classList.remove('hidden');
+}
+
+function cerrarModalCamara() {
+    const modal = document.getElementById('modal-camara');
+    if (modal) modal.classList.add('hidden');
+}
+
+async function enviarFormularioCamara(e) {
+    e.preventDefault();
+    const payload = {
+        nombre: document.getElementById('cam-nombre').value.trim(),
+        funcion: document.getElementById('cam-funcion').value,
+        ip_camara: document.getElementById('cam-ip').value.trim(),
+        puerto: parseInt(document.getElementById('cam-puerto').value) || 554,
+        usuario_rtsp: document.getElementById('cam-usuario').value.trim(),
+        password_rtsp: document.getElementById('cam-password').value.trim(),
+        tipo_stream: document.getElementById('cam-stream').value,
+        ubicacion_zona: document.getElementById('cam-zona').value,
+        activa: true
+    };
+
+    try {
+        const res = await fetch('/api/camaras', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+        });
+        const json = await res.json();
+        if (!json.success) throw new Error(json.error || 'Error registrando cámara');
+
+        mostrarToast("Cámara registrada con éxito", "success");
+        cerrarModalCamara();
+        document.getElementById('form-camara').reset();
+        
+        cargarTablaCamaras();
+        cargarGridMonitoreo();
+    } catch (err) {
+        mostrarToast(err.message, "error");
+    }
+}
+
+async function toggleCamara(camId) {
+    try {
+        const res = await fetch(`/api/camaras/${camId}/toggle`, { method: 'PUT' });
+        const json = await res.json();
+        if (json.success) {
+            mostrarToast(json.message, "info");
+            cargarTablaCamaras();
+            cargarGridMonitoreo();
+        }
+    } catch (e) {
+        mostrarToast("Error cambiando estado de la cámara", "error");
+    }
+}
+
+async function eliminarCamara(camId) {
+    if (!confirm("¿Está seguro de eliminar esta cámara?")) return;
+    try {
+        const res = await fetch(`/api/camaras/${camId}`, { method: 'DELETE' });
+        const json = await res.json();
+        if (json.success) {
+            mostrarToast("Cámara eliminada", "info");
+            cargarTablaCamaras();
+            cargarGridMonitoreo();
+        }
+    } catch (e) {
+        mostrarToast("Error eliminando cámara", "error");
+    }
+}
+
+// =============================================================================
+// 5. PESTAÑA: REGISTRO DE USUARIOS CON BIOMETRÍA FACIAL
+// =============================================================================
+async function cargarRolesSelect() {
+    const select = document.getElementById('usr-rol');
+    if (!select) return;
+
+    try {
+        const res = await fetch('/api/roles');
+        const json = await res.json();
+        if (json.success) {
+            AppState.roles = json.data;
+            select.innerHTML = '<option value="">Selecciona Rol...</option>' + 
+                json.data.map(r => `<option value="${r.id}">${r.nombre}</option>`).join('');
+        }
+    } catch (e) {
+        console.warn('Error cargando roles para selector:', e);
+    }
+}
+
+async function cargarSelectorCamarasTapo() {
+    const select = document.getElementById('select-camara-tapo');
+    if (!select) return;
+
+    try {
+        const res = await fetch('/api/camaras');
+        const json = await res.json();
+        if (json.success) {
+            const activas = json.data.filter(c => c.activa);
+            if (activas.length === 0) {
+                select.innerHTML = '<option value="">Sin cámaras activas</option>';
+            } else {
+                select.innerHTML = activas.map(c => 
+                    `<option value="${c.id}">${c.nombre} (${c.funcion})</option>`
+                ).join('');
+            }
+        }
+    } catch (e) {
+        console.warn('Error cargando selector de cámaras Tapo:', e);
+    }
+}
+
+async function cargarUsuarios() {
+    const container = document.getElementById('lista-usuarios-container');
+    if (!container) return;
+
+    try {
+        const res = await fetch('/api/usuarios');
+        const json = await res.json();
+        if (!json.success) throw new Error(json.error);
+
+        AppState.usuarios = json.data;
+        renderizarListaUsuarios(json.data);
+    } catch (e) {
+        console.error('Error cargando usuarios:', e);
+        container.innerHTML = `<div class="p-4 text-xs text-rose-400">Error al cargar personal</div>`;
+    }
+}
+
+function renderizarListaUsuarios(usuarios) {
+    const container = document.getElementById('lista-usuarios-container');
+    if (!container) return;
+
+    if (usuarios.length === 0) {
+        container.innerHTML = `<div class="py-12 text-center text-slate-500 text-xs">No hay usuarios registrados</div>`;
+        return;
+    }
+
+    container.innerHTML = usuarios.map(u => {
+        const iniciales = u.nombre_completo.split(' ').map(n => n[0]).slice(0, 2).join('').toUpperCase();
+        return `
+            <div class="py-3.5 flex items-center justify-between gap-3 hover:bg-slate-900/50 px-2 rounded-xl transition">
+                <div class="flex items-center space-x-3 min-w-0">
+                    <div class="w-11 h-11 rounded-full overflow-hidden shrink-0 bg-gradient-to-br from-slate-800 to-slate-750 border ${u.tiene_biometria ? 'border-emerald-500/60' : 'border-slate-700'} flex items-center justify-center font-bold text-sm text-emerald-400">
+                        ${u.foto_referencia_url ? `
+                            <img src="${u.foto_referencia_url}" alt="${u.nombre_completo}" class="w-full h-full object-cover">
+                        ` : iniciales}
+                    </div>
+                    <div class="min-w-0">
+                        <div class="flex items-center gap-1.5">
+                            <p class="text-sm font-semibold text-white truncate">${u.nombre_completo}</p>
+                            ${u.tiene_biometria ? `
+                                <span class="text-[9px] px-1.5 py-0.2 rounded font-mono font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/40" title="Vector SFace activo">
+                                    BIOMETRÍA OK
+                                </span>
+                            ` : ''}
+                        </div>
+                        <div class="flex items-center gap-2 text-xs text-slate-400 mt-0.5">
+                            <span class="font-mono text-emerald-400 font-medium">${u.matricula}</span>
+                            <span>•</span>
+                            <span class="truncate">${u.correo}</span>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="flex items-center space-x-1.5 shrink-0">
+                    <span class="text-xs px-2.5 py-1 rounded-lg font-medium bg-slate-800 border border-slate-700 text-slate-300 hidden sm:inline-block">
+                        ${u.rol_nombre || 'Sin Rol'}
+                    </span>
+                    <button onclick="toggleUsuario(${u.id})" class="px-2 py-1.5 rounded-lg text-xs font-semibold ${u.activo ? 'text-emerald-400 bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/30' : 'text-slate-400 bg-slate-800 hover:bg-slate-750 border border-slate-700'}" title="${u.activo ? 'Suspender acceso' : 'Activar acceso'}">
+                        ${u.activo ? '● Activo' : '○ Inactivo'}
+                    </button>
+                    <!-- Botón Editar -->
+                    <button onclick="abrirModalEditarUsuario(${u.id})" class="p-1.5 rounded-lg text-slate-300 hover:text-emerald-400 bg-slate-800 hover:bg-slate-750 border border-slate-700 transition" title="Editar datos y biometría">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"></path>
+                        </svg>
+                    </button>
+                    <!-- Botón Eliminar Seguro -->
+                    <button onclick="solicitarEliminarUsuario(${u.id}, '${u.nombre_completo.replace(/'/g, "\\'")}')" class="p-1.5 rounded-lg text-slate-400 hover:text-rose-400 bg-slate-800 hover:bg-rose-950/60 border border-slate-700 hover:border-rose-500/40 transition" title="Eliminar usuario">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path>
+                        </svg>
+                    </button>
+                </div>
+            </div>
+        `;
+    }).join('');
+}
+
+function filtrarUsuarios() {
+    const query = document.getElementById('filtro-usuarios').value.toLowerCase().trim();
+    if (!query) {
+        renderizarListaUsuarios(AppState.usuarios);
+        return;
+    }
+    const filtrados = AppState.usuarios.filter(u => 
+        u.nombre_completo.toLowerCase().includes(query) ||
+        u.matricula.toLowerCase().includes(query) ||
+        u.correo.toLowerCase().includes(query)
+    );
+    renderizarListaUsuarios(filtrados);
+}
+
+// =============================================================================
+// 5. ASISTENTE BIOMÉTRICO: RÁFAGA GUIADA DE 5 POSES Y CORROBORACIÓN
+// =============================================================================
+
+function setTipoCaptura(tipo) {
+    AppState.tipoCaptura = tipo;
+    const btnRafaga = document.getElementById('btn-tipo-rafaga');
+    const btnUnica = document.getElementById('btn-tipo-unica');
+    const hudPasos = document.getElementById('hud-pasos-rafaga');
+    const tiraCorrob = document.getElementById('tira-corroboracion');
+    const btnIniciar = document.getElementById('btn-iniciar-rafaga');
+
+    const activeBtn = "px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 transition";
+    const inactiveBtn = "px-2.5 py-1 rounded-lg text-[11px] font-medium bg-slate-800 text-slate-400 border border-slate-700 transition";
+
+    if (btnRafaga) btnRafaga.className = (tipo === 'rafaga') ? activeBtn : inactiveBtn;
+    if (btnUnica) btnUnica.className = (tipo === 'unica') ? activeBtn : inactiveBtn;
+
+    if (hudPasos) hudPasos.classList.toggle('hidden', tipo !== 'rafaga');
+    if (tiraCorrob) tiraCorrob.classList.toggle('hidden', tipo !== 'rafaga');
+    if (btnIniciar) {
+        btnIniciar.innerHTML = (tipo === 'rafaga') ? 
+            `<svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg><span>Iniciar Ráfaga Guiada (Voz)</span>` :
+            `<span>Disparar Foto Única</span>`;
+    }
+}
+
+function setModoFoto(modo) {
+    AppState.modoFoto = modo;
+    const btnArchivo = document.getElementById('btn-modo-archivo');
+    const btnCamara = document.getElementById('btn-modo-camara');
+    const btnTapo = document.getElementById('btn-modo-tapo');
+
+    const panelArchivo = document.getElementById('panel-foto-archivo');
+    const panelInteractiva = document.getElementById('panel-foto-interactiva');
+    const boxSelectorTapo = document.getElementById('box-selector-tapo');
+    const webcamVideo = document.getElementById('webcam-preview');
+    const tapoImg = document.getElementById('tapo-preview-stream');
+    const selectorTipo = document.getElementById('selector-tipo-captura');
+
+    const baseBtn = "py-1.5 px-2 rounded-lg text-xs font-medium bg-slate-800 text-slate-300 border border-slate-700 transition truncate";
+    const activeBtn = "py-1.5 px-2 rounded-lg text-xs font-medium bg-emerald-500/20 text-emerald-400 border border-emerald-500/40 transition truncate";
+
+    if (btnArchivo) btnArchivo.className = (modo === 'archivo') ? activeBtn : baseBtn;
+    if (btnCamara) btnCamara.className = (modo === 'camara') ? activeBtn : baseBtn;
+    if (btnTapo) btnTapo.className = (modo === 'tapo') ? activeBtn : baseBtn;
+
+    if (modo === 'archivo') {
+        if (panelArchivo) panelArchivo.classList.remove('hidden');
+        if (panelInteractiva) panelInteractiva.classList.add('hidden');
+        if (selectorTipo) selectorTipo.classList.add('hidden');
+        detenerWebcam();
+        detenerMonitoreoPosicion();
+    } else {
+        if (panelArchivo) panelArchivo.classList.add('hidden');
+        if (panelInteractiva) panelInteractiva.classList.remove('hidden');
+        if (selectorTipo) selectorTipo.classList.remove('hidden');
+
+        if (modo === 'camara') {
+            if (boxSelectorTapo) boxSelectorTapo.classList.add('hidden');
+            if (tapoImg) tapoImg.classList.add('hidden');
+            if (webcamVideo) webcamVideo.classList.remove('hidden');
+            iniciarWebcam();
+            iniciarMonitoreoPosicion();
+        } else if (modo === 'tapo') {
+            detenerWebcam();
+            if (boxSelectorTapo) boxSelectorTapo.classList.remove('hidden');
+            if (webcamVideo) webcamVideo.classList.add('hidden');
+            if (tapoImg) tapoImg.classList.remove('hidden');
+            cargarSelectorCamarasTapo();
+            setTimeout(cambiarCamaraTapoSeleccionada, 300);
+            iniciarMonitoreoPosicion();
+        }
+    }
+}
+
+function cambiarCamaraTapoSeleccionada() {
+    const select = document.getElementById('select-camara-tapo');
+    const tapoImg = document.getElementById('tapo-preview-stream');
+    if (!select || !tapoImg) return;
+    const camId = select.value;
+    if (camId) {
+        tapoImg.src = `/api/camaras/stream/${camId}`;
+    }
+}
+
+function previsualizarArchivo(event) {
+    const file = event.target.files[0];
+    const previewBox = document.getElementById('preview-archivo-box');
+    const imgPreview = document.getElementById('img-preview-archivo');
+    if (file) {
+        const reader = new FileReader();
+        reader.onload = e => {
+            imgPreview.src = e.target.result;
+            previewBox.classList.remove('hidden');
+            AppState.capturedBase64 = e.target.result;
+        };
+        reader.readAsDataURL(file);
+    } else {
+        previewBox.classList.add('hidden');
+        AppState.capturedBase64 = null;
+    }
+}
+
+async function iniciarWebcam() {
+    const video = document.getElementById('webcam-preview');
+    if (!video) return;
+
+    try {
+        if (AppState.webcamStream) detenerWebcam();
+        AppState.webcamStream = await navigator.mediaDevices.getUserMedia({
+            video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 } }
+        });
+        video.srcObject = AppState.webcamStream;
+    } catch (e) {
+        console.warn('Error al iniciar webcam:', e);
+        mostrarToast("No se pudo acceder a la cámara del dispositivo", "error");
+    }
+}
+
+function detenerWebcam() {
+    if (AppState.webcamStream) {
+        AppState.webcamStream.getTracks().forEach(track => track.stop());
+        AppState.webcamStream = null;
+    }
+    const video = document.getElementById('webcam-preview');
+    if (video) video.srcObject = null;
+}
+
+// OBTENCIÓN DE FOTOGRAMA ACTUAL (WEBCAM O TAPO)
+async function obtenerFrameActualBase64() {
+    if (AppState.modoFoto === 'camara') {
+        const video = document.getElementById('webcam-preview');
+        const canvas = document.getElementById('snapshot-canvas');
+        if (!video || !canvas) return null;
+        canvas.width = video.videoWidth || 640;
+        canvas.height = video.videoHeight || 480;
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+        return canvas.toDataURL('image/jpeg', 0.90);
+    } else if (AppState.modoFoto === 'tapo') {
+        const select = document.getElementById('select-camara-tapo');
+        const camId = select ? select.value : null;
+        if (!camId) return null;
+        const res = await fetch(`/api/camaras/${camId}/snapshot?format=base64`);
+        const json = await res.json();
+        return (json.success && json.base64) ? json.base64 : null;
+    }
+    return null;
+}
+
+// MONITOR DE POSICIÓN Y DISTANCIA EN TIEMPO REAL
+function iniciarMonitoreoPosicion() {
+    detenerMonitoreoPosicion();
+    AppState.intervalAnalisisPosicion = setInterval(analizarPosicionEnVivo, 1200);
+}
+
+function detenerMonitoreoPosicion() {
+    if (AppState.intervalAnalisisPosicion) {
+        clearInterval(AppState.intervalAnalisisPosicion);
+        AppState.intervalAnalisisPosicion = null;
+    }
+}
+
+async function analizarPosicionEnVivo() {
+    // Si la ráfaga está corriendo activamente, evitamos saturar
+    if (AppState.rafagaEnProgreso || AppState.tabActual !== 'usuarios' || AppState.modoFoto === 'archivo') return;
+
+    try {
+        const frameB64 = await obtenerFrameActualBase64();
+        if (!frameB64) return;
+
+        const res = await fetch('/api/biometria/analizar_posicion', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ foto_base64: frameB64 })
+        });
+        const json = await res.json();
+        if (!json.success || !json.data) return;
+
+        actualizarGuiaPosturaUI(json.data);
+    } catch (e) {
+        // Silenciar
+    }
+}
+
+function actualizarGuiaPosturaUI(data) {
+    const textoEl = document.getElementById('postura-mensaje-texto');
+    const badgeEl = document.getElementById('hud-badge-postura');
+    const ovalEl = document.getElementById('face-guide-oval')?.firstElementChild;
+    if (!textoEl || !badgeEl) return;
+
+    if (!data.detectado) {
+        textoEl.textContent = "Colócate frente a la cámara dentro del óvalo";
+        if (ovalEl) ovalEl.className = "w-36 h-48 sm:w-44 sm:h-56 rounded-[50%] border-2 border-dashed border-rose-500/50 flex flex-col items-center justify-between p-2 shadow-lg shadow-rose-500/10 transition-colors duration-300";
+    } else if (data.calidad === 'muy_lejos') {
+        textoEl.textContent = "⚠ Acércate un poco más a la cámara";
+        if (ovalEl) ovalEl.className = "w-36 h-48 sm:w-44 sm:h-56 rounded-[50%] border-2 border-dashed border-amber-400 flex flex-col items-center justify-between p-2 shadow-lg shadow-amber-500/10 transition-colors duration-300";
+    } else if (data.calidad === 'muy_cerca') {
+        textoEl.textContent = "⚠ Aléjate un poco de la cámara";
+        if (ovalEl) ovalEl.className = "w-36 h-48 sm:w-44 sm:h-56 rounded-[50%] border-2 border-dashed border-cyan-400 flex flex-col items-center justify-between p-2 shadow-lg shadow-cyan-500/10 transition-colors duration-300";
+    } else {
+        textoEl.textContent = "✓ Encuadre y distancia óptimos";
+        if (ovalEl) ovalEl.className = "w-36 h-48 sm:w-44 sm:h-56 rounded-[50%] border-2 border-dashed border-emerald-400 flex flex-col items-center justify-between p-2 shadow-lg shadow-emerald-500/20 transition-colors duration-300";
+    }
+}
+
+// SECUENCIA GUIADA DE RÁFAGA AUTOMÁTICA (5 POSES)
+async function iniciarRafagaSecuencia() {
+    if (AppState.rafagaEnProgreso) return;
+    AppState.rafagaEnProgreso = true;
+    AppState.posesCapturadas = [];
+    reiniciarThumbnailsUI();
+
+    const btnIniciar = document.getElementById('btn-iniciar-rafaga');
+    if (btnIniciar) {
+        btnIniciar.disabled = true;
+        btnIniciar.classList.add('opacity-75');
+    }
+
+    const flash = document.getElementById('shutter-flash');
+    const countdownOverlay = document.getElementById('countdown-overlay');
+    const countdownNum = document.getElementById('countdown-number');
+    const pasoTitulo = document.getElementById('paso-nombre-texto');
+    const contadorBadge = document.getElementById('paso-contador-badge');
+
+    for (let i = 0; i < AppState.posesConfig.length; i++) {
+        const pose = AppState.posesConfig[i];
+        AppState.poseActual = i;
+
+        // Actualizar UI del paso actual
+        if (pasoTitulo) pasoTitulo.textContent = pose.titulo;
+        actualizarPillsUI(i);
+
+        // Locución por altavoz de la estación en puerta
+        await emitirVoz(pose.voz);
+
+        // Cuenta regresiva visual (3, 2, 1)
+        if (countdownOverlay && countdownNum) {
+            countdownOverlay.classList.remove('hidden');
+            for (let c = 3; c >= 1; c--) {
+                countdownNum.textContent = c;
+                await sleep(800);
+            }
+            countdownOverlay.classList.add('hidden');
+        } else {
+            await sleep(2000);
+        }
+
+        // Efecto Flash Obturación
+        if (flash) {
+            flash.classList.remove('hidden');
+            await sleep(100);
+            flash.classList.add('hidden');
+        }
+
+        // Capturar fotograma
+        const fotoB64 = await obtenerFrameActualBase64();
+        if (fotoB64) {
+            AppState.posesCapturadas.push({
+                idx: i,
+                nombre: pose.nombre,
+                base64: fotoB64
+            });
+            actualizarThumbnailCard(i, fotoB64);
+        }
+
+        if (contadorBadge) contadorBadge.textContent = `${AppState.posesCapturadas.length}/5 Listas`;
+        await sleep(500);
+    }
+
+    // Finalización de ráfaga
+    AppState.rafagaEnProgreso = false;
+    if (btnIniciar) {
+        btnIniciar.disabled = false;
+        btnIniciar.classList.remove('opacity-75');
+        btnIniciar.innerHTML = `<span>✓ Ráfaga Completa (${AppState.posesCapturadas.length} Poses)</span>`;
+    }
+
+    const tagStatus = document.getElementById('corroboracion-status-tag');
+    if (tagStatus) {
+        tagStatus.textContent = "✓ 5/5 Fotos corroboradas para biometría";
+        tagStatus.className = "text-emerald-400 font-bold text-xs";
+    }
+
+    // Audio de confirmación al usuario
+    await emitirVoz("Fotos corroboradas exitosamente. Puedes presionar Registrar Usuario.");
+    mostrarToast("Secuencia de 5 fotos corroborada. Listo para registrar.", "success");
+
+    // Destacar botón de registro
+    const btnSubmit = document.getElementById('btn-submit-usuario');
+    if (btnSubmit) {
+        btnSubmit.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        btnSubmit.classList.add('ring-2', 'ring-emerald-400', 'animate-pulse');
+        setTimeout(() => btnSubmit.classList.remove('animate-pulse'), 3000);
+    }
+}
+
+// CAPTURA MANUAL DE LA POSE ACTUAL
+async function capturarPoseManual() {
+    const flash = document.getElementById('shutter-flash');
+    if (flash) {
+        flash.classList.remove('hidden');
+        await sleep(100);
+        flash.classList.add('hidden');
+    }
+
+    const fotoB64 = await obtenerFrameActualBase64();
+    if (!fotoB64) {
+        mostrarToast("No se pudo capturar la foto", "error");
+        return;
+    }
+
+    const idx = AppState.poseActual;
+    const pose = AppState.posesConfig[idx];
+
+    // Reemplazar o añadir
+    const existeIdx = AppState.posesCapturadas.findIndex(p => p.idx === idx);
+    if (existeIdx >= 0) {
+        AppState.posesCapturadas[existeIdx].base64 = fotoB64;
+    } else {
+        AppState.posesCapturadas.push({ idx: idx, nombre: pose.nombre, base64: fotoB64 });
+    }
+
+    actualizarThumbnailCard(idx, fotoB64);
+
+    const contadorBadge = document.getElementById('paso-contador-badge');
+    if (contadorBadge) contadorBadge.textContent = `${AppState.posesCapturadas.length}/5 Listas`;
+
+    // Si aún quedan poses, avanzar a la siguiente
+    if (idx < 4) {
+        AppState.poseActual = idx + 1;
+        const prox = AppState.posesConfig[AppState.poseActual];
+        const pasoTitulo = document.getElementById('paso-nombre-texto');
+        if (pasoTitulo) pasoTitulo.textContent = prox.titulo;
+        actualizarPillsUI(AppState.poseActual);
+        emitirVoz(prox.voz);
+    } else {
+        mostrarToast("Todas las poses capturadas", "success");
+    }
+}
+
+function reiniciarRafaga() {
+    AppState.posesCapturadas = [];
+    AppState.poseActual = 0;
+    AppState.rafagaEnProgreso = false;
+    reiniciarThumbnailsUI();
+
+    const pasoTitulo = document.getElementById('paso-nombre-texto');
+    if (pasoTitulo) pasoTitulo.textContent = AppState.posesConfig[0].titulo;
+    actualizarPillsUI(0);
+
+    const btnIniciar = document.getElementById('btn-iniciar-rafaga');
+    if (btnIniciar) {
+        btnIniciar.disabled = false;
+        btnIniciar.classList.remove('opacity-75');
+        btnIniciar.innerHTML = `<svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg><span>Iniciar Ráfaga Guiada (Voz)</span>`;
+    }
+
+    const contadorBadge = document.getElementById('paso-contador-badge');
+    if (contadorBadge) contadorBadge.textContent = "0/5 Listas";
+
+    const tagStatus = document.getElementById('corroboracion-status-tag');
+    if (tagStatus) {
+        tagStatus.textContent = "Esperando capturas";
+        tagStatus.className = "text-slate-500 font-mono";
+    }
+
+    mostrarToast("Ráfaga reiniciada", "info");
+}
+
+function actualizarPillsUI(activoIdx) {
+    for (let i = 0; i < 5; i++) {
+        const pill = document.getElementById(`pill-pose-${i}`);
+        if (!pill) continue;
+        if (i === activoIdx) {
+            pill.className = "py-1 rounded bg-emerald-500/30 text-emerald-300 border-2 border-emerald-400 font-bold shadow-sm shadow-emerald-500/20";
+        } else if (AppState.posesCapturadas.some(p => p.idx === i)) {
+            pill.className = "py-1 rounded bg-emerald-950/60 text-emerald-400 border border-emerald-600/50";
+        } else {
+            pill.className = "py-1 rounded bg-slate-800/80 text-slate-400 border border-slate-700/60";
+        }
+    }
+}
+
+function actualizarThumbnailCard(idx, base64) {
+    const img = document.getElementById(`thumb-img-${idx}`);
+    const badge = document.getElementById(`thumb-badge-${idx}`);
+    const card = document.getElementById(`thumb-card-${idx}`);
+    if (img) {
+        img.src = base64;
+        img.classList.remove('hidden');
+    }
+    if (badge) badge.classList.remove('hidden');
+    if (card) {
+        card.classList.remove('border-slate-800');
+        card.classList.add('border-emerald-500/60', 'shadow-md', 'shadow-emerald-500/10');
+    }
+}
+
+function reiniciarThumbnailsUI() {
+    for (let i = 0; i < 5; i++) {
+        const img = document.getElementById(`thumb-img-${i}`);
+        const badge = document.getElementById(`thumb-badge-${i}`);
+        const card = document.getElementById(`thumb-card-${i}`);
+        if (img) {
+            img.src = "";
+            img.classList.add('hidden');
+        }
+        if (badge) badge.classList.add('hidden');
+        if (card) {
+            card.className = "aspect-square rounded-lg bg-slate-950 border border-slate-800 overflow-hidden relative flex flex-col items-center justify-center p-1 text-center";
+        }
+    }
+}
+
+function sleep(ms) {
+    return new Promise(resolve => setTimeout(resolve, ms));
+}
+
+// SUBMIT FINAL DEL FORMULARIO CON MULTI-VECTOR BIOMÉTRICO
+async function enviarFormularioUsuario(e) {
+    e.preventDefault();
+    const btnSubmit = document.getElementById('btn-submit-usuario');
+    btnSubmit.disabled = true;
+    btnSubmit.textContent = "Procesando Biometría Multicapa...";
+
+    const nombre = document.getElementById('usr-nombre').value.trim();
+    const matricula = document.getElementById('usr-matricula').value.trim().toUpperCase();
+    const correo = document.getElementById('usr-correo').value.trim();
+    const idRol = document.getElementById('usr-rol').value;
+
+    try {
+        let res;
+
+        // CASO 1: Ráfaga guiada multi-vectorial completada (Recomendado)
+        if (AppState.posesCapturadas && AppState.posesCapturadas.length > 0) {
+            const fotosArray = AppState.posesCapturadas.map(p => p.base64);
+            res = await fetch('/api/usuarios/registrar', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    nombre_completo: nombre,
+                    matricula: matricula,
+                    correo: correo,
+                    id_rol: idRol,
+                    fotos_base64: fotosArray
+                })
+            });
+        }
+        // CASO 2: Modo foto única o snapshot individual
+        else if (AppState.capturedBase64) {
+            res = await fetch('/api/usuarios/registrar', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    nombre_completo: nombre,
+                    matricula: matricula,
+                    correo: correo,
+                    id_rol: idRol,
+                    foto_base64: AppState.capturedBase64
+                })
+            });
+        }
+        // CASO 3: Archivo tradicional subido
+        else {
+            const formData = new FormData();
+            formData.append('nombre_completo', nombre);
+            formData.append('matricula', matricula);
+            formData.append('correo', correo);
+            formData.append('id_rol', idRol);
+
+            const fileInput = document.getElementById('usr-foto-file');
+            if (fileInput.files[0]) {
+                formData.append('foto', fileInput.files[0]);
+            }
+
+            res = await fetch('/api/usuarios/registrar', {
+                method: 'POST',
+                body: formData
+            });
+        }
+
+        const json = await res.json();
+        if (!json.success) throw new Error(json.error || 'Error al registrar usuario');
+
+        mostrarToast(json.message || "Usuario registrado exitosamente con biometría", "success");
+        document.getElementById('form-registro-usuario').reset();
+        
+        // Limpiar estados y UI
+        reiniciarRafaga();
+        AppState.capturedBase64 = null;
+        const prevArch = document.getElementById('preview-archivo-box');
+        if (prevArch) prevArch.classList.add('hidden');
+
+        cargarUsuarios();
+        actualizarMetricasGenerales();
+    } catch (err) {
+        mostrarToast(err.message, "error");
+    } finally {
+        btnSubmit.disabled = false;
+        btnSubmit.textContent = "Registrar Usuario y Biometría";
+        btnSubmit.classList.remove('ring-2', 'ring-emerald-400');
+    }
+}
+
+let editCapturedBase64 = null;
+let usuarioAEliminarId = null;
+
+async function toggleUsuario(usuarioId) {
+    try {
+        const res = await fetch(`/api/usuarios/${usuarioId}/toggle`, { method: 'PUT' });
+        const json = await res.json();
+        if (json.success) {
+            mostrarToast(json.message, "info");
+            cargarUsuarios();
+        }
+    } catch (e) {
+        mostrarToast("Error modificando estado del usuario", "error");
+    }
+}
+
+// =============================================================================
+// GESTIÓN DE EDICIÓN DE USUARIOS
+// =============================================================================
+async function abrirModalEditarUsuario(usuarioId) {
+    try {
+        const res = await fetch(`/api/usuarios/${usuarioId}`);
+        const json = await res.json();
+        if (!json.success || !json.data) throw new Error(json.error || "No se pudo cargar usuario");
+
+        const u = json.data;
+        document.getElementById('edit-usr-id').value = u.id;
+        document.getElementById('edit-usr-nombre').value = u.nombre_completo || '';
+        document.getElementById('edit-usr-matricula').value = u.matricula || '';
+        document.getElementById('edit-usr-correo').value = u.correo || '';
+        document.getElementById('edit-usr-activo').value = u.activo ? "true" : "false";
+
+        // Llenar selector de roles
+        const selectRol = document.getElementById('edit-usr-rol');
+        if (selectRol && AppState.roles) {
+            selectRol.innerHTML = AppState.roles.map(r => 
+                `<option value="${r.id}" ${r.id === u.id_rol ? 'selected' : ''}>${r.nombre}</option>`
+            ).join('');
+        }
+
+        // Resetear fotos opcionales
+        editCapturedBase64 = null;
+        const checkFoto = document.getElementById('edit-usr-check-foto');
+        if (checkFoto) checkFoto.checked = false;
+        const fotoBox = document.getElementById('edit-foto-container');
+        if (fotoBox) fotoBox.classList.add('hidden');
+        const prevBox = document.getElementById('edit-preview-box');
+        if (prevBox) prevBox.classList.add('hidden');
+        const fileInput = document.getElementById('edit-usr-foto-file');
+        if (fileInput) fileInput.value = '';
+
+        // Mostrar modal
+        const modal = document.getElementById('modal-editar-usuario');
+        if (modal) modal.classList.remove('hidden');
+    } catch (e) {
+        mostrarToast(e.message, "error");
+    }
+}
+
+function cerrarModalEditarUsuario() {
+    const modal = document.getElementById('modal-editar-usuario');
+    if (modal) modal.classList.add('hidden');
+}
+
+function toggleEditFotoBox() {
+    const check = document.getElementById('edit-usr-check-foto');
+    const container = document.getElementById('edit-foto-container');
+    if (container && check) {
+        container.classList.toggle('hidden', !check.checked);
+    }
+}
+
+function previsualizarFotoEdicion(event) {
+    const file = event.target.files[0];
+    const previewBox = document.getElementById('edit-preview-box');
+    const imgPreview = document.getElementById('edit-img-preview');
+    if (file) {
+        const reader = new FileReader();
+        reader.onload = e => {
+            if (imgPreview) imgPreview.src = e.target.result;
+            if (previewBox) previewBox.classList.remove('hidden');
+            editCapturedBase64 = e.target.result;
+        };
+        reader.readAsDataURL(file);
+    } else {
+        if (previewBox) previewBox.classList.add('hidden');
+        editCapturedBase64 = null;
+    }
+}
+
+async function enviarEdicionUsuario(e) {
+    e.preventDefault();
+    const btnSave = document.getElementById('btn-save-edit-usr');
+    if (btnSave) {
+        btnSave.disabled = true;
+        btnSave.textContent = "Guardando...";
+    }
+
+    const id = document.getElementById('edit-usr-id').value;
+    const nombre = document.getElementById('edit-usr-nombre').value.trim();
+    const matricula = document.getElementById('edit-usr-matricula').value.trim().toUpperCase();
+    const correo = document.getElementById('edit-usr-correo').value.trim();
+    const idRol = document.getElementById('edit-usr-rol').value;
+    const activo = document.getElementById('edit-usr-activo').value === "true";
+
+    const payload = {
+        nombre_completo: nombre,
+        matricula: matricula,
+        correo: correo,
+        id_rol: idRol,
+        activo: activo
+    };
+
+    const checkFoto = document.getElementById('edit-usr-check-foto');
+    if (checkFoto && checkFoto.checked && editCapturedBase64) {
+        payload.foto_base64 = editCapturedBase64;
+    }
+
+    try {
+        const res = await fetch(`/api/usuarios/${id}`, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+        });
+        const json = await res.json();
+        if (!json.success) throw new Error(json.error || "No se pudo actualizar usuario");
+
+        mostrarToast(json.message || "Usuario actualizado correctamente", "success");
+        cerrarModalEditarUsuario();
+        cargarUsuarios();
+        actualizarMetricasGenerales();
+    } catch (err) {
+        mostrarToast(err.message, "error");
+    } finally {
+        if (btnSave) {
+            btnSave.disabled = false;
+            btnSave.textContent = "Guardar Cambios";
+        }
+    }
+}
+
+// =============================================================================
+// GESTIÓN DE ELIMINACIÓN SEGURA CON MODAL
+// =============================================================================
+function solicitarEliminarUsuario(id, nombre) {
+    usuarioAEliminarId = id;
+    const nombreEl = document.getElementById('confirm-eliminar-nombre');
+    if (nombreEl) nombreEl.textContent = nombre;
+
+    const modal = document.getElementById('modal-confirmar-eliminar');
+    if (modal) modal.classList.remove('hidden');
+}
+
+function cerrarModalConfirmarEliminar() {
+    usuarioAEliminarId = null;
+    const modal = document.getElementById('modal-confirmar-eliminar');
+    if (modal) modal.classList.add('hidden');
+}
+
+async function confirmarEliminarUsuarioDefinitivo() {
+    if (!usuarioAEliminarId) return;
+
+    try {
+        const res = await fetch(`/api/usuarios/${usuarioAEliminarId}`, { method: 'DELETE' });
+        const json = await res.json();
+        if (!json.success) throw new Error(json.error || "Error al eliminar usuario");
+
+        mostrarToast(json.message || "Usuario eliminado exitosamente", "success");
+        cerrarModalConfirmarEliminar();
+        cargarUsuarios();
+        actualizarMetricasGenerales();
+    } catch (e) {
+        mostrarToast(e.message, "error");
+    }
+}
+
+// =============================================================================
+// 6. PESTAÑA: ROLES Y PERMISOS POR ZONA
+// =============================================================================
+async function cargarRolesCards() {
+    const container = document.getElementById('roles-cards-container');
+    if (!container) return;
+
+    try {
+        const res = await fetch('/api/roles');
+        const json = await res.json();
+        if (!json.success) throw new Error(json.error);
+
+        AppState.roles = json.data;
+
+        container.innerHTML = json.data.map(rol => `
+            <div class="glass-card rounded-2xl p-5 border border-slate-800 space-y-4 flex flex-col justify-between">
+                <div>
+                    <div class="flex items-center justify-between pb-3 border-b border-slate-800">
+                        <div>
+                            <h4 class="text-base font-bold text-white">${rol.nombre}</h4>
+                            <p class="text-xs text-slate-400 mt-0.5">${rol.total_usuarios} usuarios asignados</p>
+                        </div>
+                        <span class="text-xs font-mono px-2 py-0.5 rounded bg-slate-800 text-emerald-400">ID #${rol.id}</span>
+                    </div>
+
+                    <!-- Toggles de Permisos por Zona -->
+                    <div class="space-y-3 pt-4">
+                        <label class="flex items-center justify-between p-2.5 rounded-xl bg-slate-900/60 border border-slate-800 cursor-pointer hover:border-slate-700 transition">
+                            <div class="flex items-center space-x-2.5">
+                                <span class="w-3 h-3 rounded-full bg-emerald-500"></span>
+                                <span class="text-xs font-semibold text-slate-200">Zona Verde (Teoría/Acceso)</span>
+                            </div>
+                            <input type="checkbox" id="perm-v-${rol.id}" ${rol.permiso_zona_verde ? 'checked' : ''} class="w-4 h-4 rounded text-emerald-500 focus:ring-emerald-500 bg-slate-950 border-slate-700">
+                        </label>
+
+                        <label class="flex items-center justify-between p-2.5 rounded-xl bg-slate-900/60 border border-slate-800 cursor-pointer hover:border-slate-700 transition">
+                            <div class="flex items-center space-x-2.5">
+                                <span class="w-3 h-3 rounded-full bg-amber-500"></span>
+                                <span class="text-xs font-semibold text-slate-200">Zona Amarilla (Suelos/pH)</span>
+                            </div>
+                            <input type="checkbox" id="perm-a-${rol.id}" ${rol.permiso_zona_amarilla ? 'checked' : ''} class="w-4 h-4 rounded text-amber-500 focus:ring-amber-500 bg-slate-950 border-slate-700">
+                        </label>
+
+                        <label class="flex items-center justify-between p-2.5 rounded-xl bg-slate-900/60 border border-slate-800 cursor-pointer hover:border-slate-700 transition">
+                            <div class="flex items-center space-x-2.5">
+                                <span class="w-3 h-3 rounded-full bg-rose-500"></span>
+                                <span class="text-xs font-semibold text-slate-200">Zona Roja (Microbiología)</span>
+                            </div>
+                            <input type="checkbox" id="perm-r-${rol.id}" ${rol.permiso_zona_roja ? 'checked' : ''} class="w-4 h-4 rounded text-rose-500 focus:ring-rose-500 bg-slate-950 border-slate-700">
+                        </label>
+                    </div>
+                </div>
+
+                <button onclick="guardarPermisosRol(${rol.id})" class="w-full py-2.5 rounded-xl bg-slate-800 hover:bg-emerald-600 hover:text-slate-950 text-slate-200 font-bold text-xs transition border border-slate-700 hover:border-emerald-500">
+                    Guardar Permisos
+                </button>
+            </div>
+        `).join('');
+
+    } catch (e) {
+        console.error('Error al cargar roles:', e);
+    }
+}
+
+async function guardarPermisosRol(rolId) {
+    const pv = document.getElementById(`perm-v-${rolId}`).checked;
+    const pa = document.getElementById(`perm-a-${rolId}`).checked;
+    const pr = document.getElementById(`perm-r-${rolId}`).checked;
+
+    try {
+        const res = await fetch(`/api/roles/${rolId}`, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                permiso_zona_verde: pv,
+                permiso_zona_amarilla: pa,
+                permiso_zona_roja: pr
+            })
+        });
+        const json = await res.json();
+        if (json.success) {
+            mostrarToast("Permisos de rol actualizados", "success");
+        } else {
+            throw new Error(json.error || "No se pudo actualizar");
+        }
+    } catch (e) {
+        mostrarToast(e.message, "error");
+    }
+}
+
+// =============================================================================
+// 7. NOTIFICACIONES TOAST FLOTANTES
+// =============================================================================
+function mostrarToast(mensaje, tipo = 'info') {
+    const container = document.getElementById('toast-container');
+    if (!container) return;
+
+    const toast = document.createElement('div');
+    const colores = {
+        success: 'bg-emerald-500/90 text-slate-950 border-emerald-400 font-bold',
+        error: 'bg-rose-500/90 text-white border-rose-400 font-medium',
+        info: 'bg-slate-900/95 text-slate-200 border-slate-700 font-medium'
+    };
+
+    toast.className = `px-4 py-2.5 rounded-xl border shadow-xl text-xs backdrop-blur-md transition-all duration-300 transform translate-y-2 opacity-0 pointer-events-auto ${colores[tipo] || colores.info}`;
+    toast.textContent = mensaje;
+
+    container.appendChild(toast);
+
+    requestAnimationFrame(() => {
+        toast.classList.remove('translate-y-2', 'opacity-0');
+    });
+
+    setTimeout(() => {
+        toast.classList.add('opacity-0', 'translate-y-2');
+        setTimeout(() => toast.remove(), 300);
+    }, 3500);
+}

@@ -1,0 +1,41 @@
+# =============================================================================
+# DEPENDENCIAS DEL PROYECTO — EQUIPO E9
+# Plataforma de Control Biométrico, Monitoreo y Analítica en Agronomía
+# =============================================================================
+
+# --- Backend Web & API REST ---
+Flask==3.1.3
+flask-cors==6.0.5
+Werkzeug==3.1.8
+Jinja2==3.1.6
+
+# --- Base de Datos Relacional (PostgreSQL) ---
+SQLAlchemy==2.1.0
+psycopg2-binary==2.9.13
+
+# --- Visión Artificial e Inteligencia Artificial ---
+opencv-python==5.0.0.93
+opencv-contrib-python==5.0.0.93
+numpy==2.5.3
+pillow==12.3.0
+
+# --- Modelado Opcional y YOLO ---
+ultralytics==8.4.162
+torch==2.14.0
+torchvision==0.29.0
+
+# --- Comunicación con Hardware & Dispositivos de Red ---
+requests==2.34.2
+pytapo==3.4.19
+zeep==4.3.3
+onvif_zeep==0.2.12
+
+# --- Síntesis de Audio y Accesibilidad ---
+pyttsx3==2.99
+pywin32==312
+pypiwin32==223
+
+# --- Utilidades y Entorno ---
+python-dateutil==2.9.0.post0
+pycryptodome==3.23.0
+colorama==0.4.6

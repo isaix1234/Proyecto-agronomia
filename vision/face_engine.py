@@ -1,0 +1,326 @@
+"""
+=============================================================================
+MOTOR BIOMÉTRICO DE RECONOCIMIENTO FACIAL EN TIEMPO REAL
+Proyecto E9: Laboratorio de Agronomía
+=============================================================================
+Utiliza modelos neuronales nativos de OpenCV (YuNet para detección facial
+y SFace para extracción de embeddings y verificación facial).
+Soporta agrupamiento multi-vectorial (múltiples ángulos/distancias por usuario)
+para máxima robustez perimetral en la puerta de acceso.
+"""
+
+import os
+import json
+import logging
+import threading
+from pathlib import Path
+from typing import Optional, Tuple, List, Dict, Union
+import cv2
+import numpy as np
+
+logger = logging.getLogger("FaceBiometricEngine")
+if not logger.handlers:
+    h = logging.StreamHandler()
+    h.setFormatter(logging.Formatter("[%(asctime)s] [FaceEngine] %(message)s", datefmt="%H:%M:%S"))
+    logger.addHandler(h)
+    logger.setLevel(logging.INFO)
+
+# Rutas predeterminadas de los modelos ONNX
+MODELS_DIR = Path(__file__).resolve().parent / "models"
+YUNET_PATH = MODELS_DIR / "face_detection_yunet_2023mar.onnx"
+SFACE_PATH = MODELS_DIR / "face_recognition_sface_2021dec.onnx"
+
+
+class FaceBiometricEngine:
+    """
+    Motor biométrico de visión artificial que administra en memoria los descriptores
+    faciales multi-vectoriales de usuarios autorizados e identifica rostros en tiempo real.
+    """
+
+    def __init__(
+        self,
+        yunet_path: Union[str, Path] = YUNET_PATH,
+        sface_path: Union[str, Path] = SFACE_PATH,
+        cosine_threshold: float = 0.363,  # Umbral estándar OpenCV SFace (FAR = 0.001)
+        conf_detection_threshold: float = 0.60
+    ) -> None:
+        """
+        Inicializa detector YuNet y reconocedor SFace.
+        
+        :param cosine_threshold: Umbral de similitud coseno (SFace estándar: 0.363).
+        :param conf_detection_threshold: Umbral de confianza para detección facial.
+        """
+        self.yunet_path = Path(yunet_path)
+        self.sface_path = Path(sface_path)
+        self.cosine_threshold = cosine_threshold
+        self.conf_threshold = conf_detection_threshold
+        self._lock = threading.Lock()
+
+        if not self.yunet_path.exists():
+            raise FileNotFoundError(f"No se encontró el modelo YuNet en: {self.yunet_path}")
+        if not self.sface_path.exists():
+            raise FileNotFoundError(f"No se encontró el modelo SFace en: {self.sface_path}")
+
+        # Instanciar modelos neuronales con OpenCV
+        logger.info("Cargando detector YuNet y descriptor SFace...")
+        self.detector = cv2.FaceDetectorYN_create(
+            str(self.yunet_path),
+            "",
+            (320, 320),
+            score_threshold=self.conf_threshold,
+            nms_threshold=0.3,
+            top_k=5000
+        )
+        self.recognizer = cv2.FaceRecognizerSF_create(str(self.sface_path), "")
+        logger.info("[OK] Modelos biométricos inicializados con éxito.")
+
+        # Caché en memoria de usuarios registrados:
+        # [{ "id": 1, "nombre": "...", "rol": "...", "vectores": [np.ndarray, np.ndarray, ...] }]
+        self.usuarios_en_memoria: List[Dict] = []
+
+    def cargar_usuarios_activos(self, usuarios_list: List[Dict]) -> int:
+        """
+        Carga o actualiza en memoria los vectores faciales de los usuarios activos.
+        Admite tanto un solo vector [128 floats] como múltiples vectores [[128 floats], ...].
+        """
+        cargados = 0
+        total_vectores = 0
+        nueva_cache = []
+
+        for u in usuarios_list:
+            if not u.get("activo", True):
+                continue
+
+            vec_raw = u.get("vector_facial")
+            if not vec_raw:
+                continue
+
+            try:
+                if isinstance(vec_raw, str):
+                    parsed = json.loads(vec_raw)
+                else:
+                    parsed = vec_raw
+
+                vectores_np: List[np.ndarray] = []
+
+                # Caso 1: Lista de listas (multi-vector: múltiples fotos/ángulos)
+                if isinstance(parsed, list) and len(parsed) > 0 and isinstance(parsed[0], list):
+                    for v in parsed:
+                        if len(v) == 128:
+                            vectores_np.append(np.array(v, dtype=np.float32).reshape(1, -1))
+                # Caso 2: Lista simple (un solo vector de 128 floats)
+                elif isinstance(parsed, list) and len(parsed) == 128:
+                    vectores_np.append(np.array(parsed, dtype=np.float32).reshape(1, -1))
+
+                if vectores_np:
+                    nueva_cache.append({
+                        "id": u["id"],
+                        "nombre": u.get("nombre_completo", "Sin Nombre"),
+                        "rol": u.get("rol_nombre", "Usuario"),
+                        "vectores": vectores_np
+                    })
+                    cargados += 1
+                    total_vectores += len(vectores_np)
+            except Exception as e:
+                logger.warning(f"Error parseando vector facial para usuario {u.get('id')}: {e}")
+
+        self.usuarios_en_memoria = nueva_cache
+        logger.info(f"Caché biométrica sincronizada: {cargados} usuarios activos ({total_vectores} vectores de referencia en memoria).")
+        return cargados
+
+    def _decodificar_frame(self, imagen_input: Union[bytes, str, Path, np.ndarray]) -> Optional[np.ndarray]:
+        """Convierte diferentes formatos de entrada a una matriz NumPy BGR."""
+        if isinstance(imagen_input, (str, Path)):
+            ruta = str(imagen_input)
+            if not os.path.exists(ruta):
+                return None
+            return cv2.imread(ruta)
+        elif isinstance(imagen_input, (bytes, bytearray)):
+            nparr = np.frombuffer(imagen_input, np.uint8)
+            return cv2.imdecode(nparr, cv2.IMREAD_COLOR)
+        elif isinstance(imagen_input, np.ndarray):
+            return imagen_input.copy()
+        return None
+
+    def analizar_posicion_rostro(self, frame: np.ndarray) -> Dict:
+        """
+        Analiza si el rostro está bien centrado, muy lejos o muy cerca para guiar al usuario.
+        """
+        if frame is None or frame.size == 0:
+            return {"detectado": False, "calidad": "sin_rostro", "mensaje": "Sin señal de video", "bbox": None}
+
+        alto, ancho = frame.shape[:2]
+        with self._lock:
+            self.detector.setInputSize((ancho, alto))
+            _, faces = self.detector.detect(frame)
+
+        if faces is None or len(faces) == 0:
+            return {"detectado": False, "calidad": "sin_rostro", "mensaje": "Colócate frente a la cámara", "bbox": None}
+
+        cara = faces[0]
+        if len(faces) > 1:
+            cara = max(faces, key=lambda f: (f[2] * f[3]) * f[14])
+
+        x, y, w, h = int(cara[0]), int(cara[1]), int(cara[2]), int(cara[3])
+        ancho_rel = w / ancho
+
+        if ancho_rel < 0.14:
+            return {
+                "detectado": True,
+                "calidad": "muy_lejos",
+                "mensaje": "Acércate un poco más a la cámara",
+                "bbox": {"x": x, "y": y, "w": w, "h": h}
+            }
+        elif ancho_rel > 0.65:
+            return {
+                "detectado": True,
+                "calidad": "muy_cerca",
+                "mensaje": "Aléjate un poco de la cámara",
+                "bbox": {"x": x, "y": y, "w": w, "h": h}
+            }
+        else:
+            return {
+                "detectado": True,
+                "calidad": "optimo",
+                "mensaje": "Posición adecuada. Mantén la pose",
+                "bbox": {"x": x, "y": y, "w": w, "h": h}
+            }
+
+    def registrar_rostro(
+        self,
+        imagen_input: Union[bytes, str, Path, np.ndarray]
+    ) -> Tuple[bool, Optional[List[float]], Optional[np.ndarray], Optional[str]]:
+        """
+        Procesa una fotografía, detecta el rostro, recorta y calcula el vector biométrico característico.
+        """
+        frame = self._decodificar_frame(imagen_input)
+        if frame is None or frame.size == 0:
+            return False, None, None, "No se pudo decodificar la imagen suministrada."
+
+        alto, ancho = frame.shape[:2]
+        with self._lock:
+            self.detector.setInputSize((ancho, alto))
+            _, faces = self.detector.detect(frame)
+
+            if faces is None or len(faces) == 0:
+                return False, None, None, "No se detectó ningún rostro en la imagen suministrada."
+
+            mejor_cara = faces[0]
+            if len(faces) > 1:
+                mejor_cara = max(faces, key=lambda f: (f[2] * f[3]) * f[14])
+
+            aligned_face = self.recognizer.alignCrop(frame, mejor_cara)
+            feature_vector = self.recognizer.feature(aligned_face)
+
+        vector_lista = feature_vector.flatten().tolist()
+        return True, vector_lista, aligned_face, None
+
+    def registrar_rostros_multiples(
+        self,
+        imagenes_list: List[Union[bytes, str, Path, np.ndarray]]
+    ) -> Tuple[bool, List[List[float]], List[np.ndarray], List[str]]:
+        """
+        Procesa una serie de fotografías (frente, perfiles, inclinaciones, distancias),
+        extrayendo el vector de 128-d de cada fotograma válido.
+        
+        :return: (exito, lista_vectores_128, lista_recortes_bgr, lista_errores)
+        """
+        vectores_validos: List[List[float]] = []
+        recortes_validos: List[np.ndarray] = []
+        errores: List[str] = []
+
+        for idx, img in enumerate(imagenes_list):
+            ok, vec, crop, err = self.registrar_rostro(img)
+            if ok and vec is not None:
+                vectores_validos.append(vec)
+                if crop is not None:
+                    recortes_validos.append(crop)
+            else:
+                errores.append(f"Foto #{idx + 1}: {err}")
+
+        # Se requiere al menos 1 rostro válido; idealmente 3 o más
+        if len(vectores_validos) > 0:
+            logger.info(f"Registro multi-ángulo completado: {len(vectores_validos)} vectores extraídos de {len(imagenes_list)} fotos.")
+            return True, vectores_validos, recortes_validos, errores
+        else:
+            msg = "No se pudo detectar un rostro claro en ninguna de las fotos suministradas."
+            return False, [], [], [msg] + errores
+
+    def identificar_rostro(
+        self,
+        frame: np.ndarray
+    ) -> Tuple[Optional[int], str, str, float, Optional[Dict]]:
+        """
+        Busca y compara rostros presentes en el fotograma contra todos los vectores
+        de los usuarios registrados (máxima certidumbre por ángulo/distancia).
+
+        :param frame: Fotograma BGR proveniente de la cámara.
+        :return: (usuario_id, nombre, rol, nivel_confianza_pct, bounding_box_dict)
+                 Si no coincide retorna (None, 'DESCONOCIDO', 'Intruso/No Registrado', score, bbox)
+                 Si no hay caras retorna (None, 'SIN_ROSTRO', '', 0.0, None)
+        """
+        if frame is None or frame.size == 0:
+            return None, "SIN_ROSTRO", "", 0.0, None
+
+        alto, ancho = frame.shape[:2]
+        with self._lock:
+            self.detector.setInputSize((ancho, alto))
+            _, faces = self.detector.detect(frame)
+
+            if faces is None or len(faces) == 0:
+                return None, "SIN_ROSTRO", "", 0.0, None
+
+            cara = faces[0]
+            if len(faces) > 1:
+                cara = max(faces, key=lambda f: (f[2] * f[3]) * f[14])
+
+            x, y, w, h = int(cara[0]), int(cara[1]), int(cara[2]), int(cara[3])
+            score_det = float(cara[14])
+            bbox = {"x": x, "y": y, "w": w, "h": h, "score_det": round(score_det, 2)}
+
+            aligned = self.recognizer.alignCrop(frame, cara)
+            feat_query = self.recognizer.feature(aligned)
+
+        if not self.usuarios_en_memoria:
+            return None, "DESCONOCIDO", "Intruso/No Registrado", 0.0, bbox
+
+        mejor_usuario = None
+        max_similitud = -1.0
+
+        # Comparar con cada usuario registrado evaluando el mejor ángulo de su cluster
+        for u in self.usuarios_en_memoria:
+            vectores = u.get("vectores", [])
+            max_sim_u = -1.0
+
+            for vec in vectores:
+                sim = self.recognizer.match(feat_query, vec, cv2.FaceRecognizerSF_FR_COSINE)
+                if sim > max_sim_u:
+                    max_sim_u = sim
+
+            if max_sim_u > max_similitud:
+                max_similitud = max_sim_u
+                mejor_usuario = u
+
+        confianza_pct = round(max(0.0, min(100.0, float(max_similitud) * 100.0)), 1)
+
+        # Evaluar contra el umbral de coincidencia SFace (0.363)
+        if max_similitud >= self.cosine_threshold and mejor_usuario is not None:
+            return (
+                mejor_usuario["id"],
+                mejor_usuario["nombre"],
+                mejor_usuario["rol"],
+                confianza_pct,
+                bbox
+            )
+        else:
+            return (
+                None,
+                "DESCONOCIDO",
+                "Intruso/No Registrado",
+                confianza_pct,
+                bbox
+            )
+
+
+# Instancia única (Singleton) del motor para ser compartida en la aplicación
+face_engine = FaceBiometricEngine()

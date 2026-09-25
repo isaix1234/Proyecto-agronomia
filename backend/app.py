@@ -1,0 +1,103 @@
+"""
+=============================================================================
+PUNTO DE ENTRADA PRINCIPAL — APLICACIÓN WEB FLASK (EQUIPO E9)
+Laboratorio de Agronomía: Monitoreo Biométrico, Video en Vivo y Gestión
+=============================================================================
+Levanta el servidor web en 0.0.0.0:5000 para acceso desde PC y dispositivos móviles.
+"""
+
+import sys
+import socket
+from pathlib import Path
+
+# Configurar sys.path con la raíz del proyecto para importaciones limpias
+directorio_raiz = Path(__file__).resolve().parent.parent
+if str(directorio_raiz) not in sys.path:
+    sys.path.insert(0, str(directorio_raiz))
+
+from flask import Flask, render_template, send_from_directory, jsonify
+from flask_cors import CORS
+
+from backend.database import engine, Base
+from backend.init_db import sync_database
+from backend.routes.api_routes import api_bp, sincronizar_rostros_en_memoria
+
+
+def obtener_ip_local() -> str:
+    """Detecta la IP local de la máquina en la red Wi-Fi/LAN."""
+    try:
+        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        s.settimeout(0.2)
+        # No necesita conectarse realmente a internet, solo determina interfaz de salida
+        s.connect(("8.8.8.8", 80))
+        ip = s.getsockname()[0]
+        s.close()
+        return ip
+    except Exception:
+        return "127.0.0.1"
+
+
+def create_app() -> Flask:
+    """Fábrica de la aplicación Flask."""
+    app = Flask(
+        __name__,
+        template_folder=str(Path(__file__).resolve().parent / "templates"),
+        static_folder=str(Path(__file__).resolve().parent / "static")
+    )
+
+    # Configuración general
+    app.config["SECRET_KEY"] = "agronomia_e9_secret_key_2026_biosecurity"
+    app.config["MAX_CONTENT_LENGTH"] = 16 * 1024 * 1024  # 16 MB max upload
+
+    # Habilitar CORS para integración móvil (Flutter) o clientes externos
+    CORS(app, resources={r"/api/*": {"origins": "*"}})
+
+    # Inicializar y sincronizar tablas + sembrar datos por defecto
+    try:
+        sync_database()
+        sincronizar_rostros_en_memoria()
+    except Exception as e:
+        print(f"[!] Advertencia al sincronizar base de datos o biometría: {e}")
+
+    # Registrar blueprints
+    app.register_blueprint(api_bp)
+
+    # Rutas frontend
+    @app.route("/")
+    def index():
+        """Ruta principal: Centro de Monitoreo y Administración."""
+        return render_template("index.html")
+
+    @app.route("/api/info", methods=["GET"])
+    def system_info():
+        """Información del entorno y direcciones de acceso."""
+        ip = obtener_ip_local()
+        return jsonify({
+            "success": True,
+            "sistema": "Plataforma de Bioseguridad y Monitoreo — Laboratorio Agronomía (E9)",
+            "ip_local": ip,
+            "url_pc": "http://localhost:5000",
+            "url_movil": f"http://{ip}:5000",
+            "puerto": 5000
+        })
+
+    return app
+
+
+app = create_app()
+
+
+if __name__ == "__main__":
+    ip_red = obtener_ip_local()
+    puerto = 5000
+
+    print("\n" + "=" * 75)
+    print("   CENTRO DE MONITOREO Y GESTIÓN — LABORATORIO DE AGRONOMÍA (E9)")
+    print("=" * 75)
+    print(f" [PC Local]:         http://localhost:{puerto}")
+    print(f" [Dispositivo Móvil]: http://{ip_red}:{puerto}")
+    print(" Conexión abierta en 0.0.0.0:5000 para acceso desde cualquier dispositivo.")
+    print("=" * 75 + "\n")
+
+    # Ejecutar en 0.0.0.0 para acceso tanto local como desde el celular en la misma Wi-Fi
+    app.run(host="0.0.0.0", port=puerto, debug=False, threaded=True)

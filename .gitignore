@@ -1,0 +1,26 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.pyc
+
+# Entornos virtuales
+venv/
+env/
+.venv/
+
+# Variables de entorno y secretos
+.env
+!.env.example
+
+# IDE y editores
+.vscode/
+.idea/
+
+# Logs y temporales
+*.log
+sample_stream_*.jpg
+backend/static/uploads/user_*_*.jpg
+
+# Modelos binarios grandes si se desea (opcional, pero mantenemos referencia)
+# *.onnx
