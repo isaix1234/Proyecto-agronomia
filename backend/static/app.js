@@ -9,6 +9,10 @@ const AppState = {
     camaras: [],
     usuarios: [],
     roles: [],
+    insumos: [],
+    movimientos: [],
+    auditoriaSubTab: 'accesos', // 'accesos' | 'alertas' | 'movimientos'
+    filtrosAuditoria: { desde: '', hasta: '', usuario: '', tipo: '' },
     modoFoto: 'camara', // 'archivo' | 'camara' | 'tapo'
     tipoCaptura: 'rafaga', // 'rafaga' (5 poses multi-vector) | 'unica'
     webcamStream: null,
@@ -43,13 +47,34 @@ document.addEventListener('DOMContentLoaded', () => {
     // Polling del último reconocimiento facial en puerta cada 1.5 segundos
     setInterval(consultarUltimoAccesoBiometrico, 1500);
 
+    // Polling continuo de alertas críticas perimetrales cada 2.5 segundos
+    cargarAlertasRecientes();
+    setInterval(() => {
+        if (AppState.tabActual === 'monitoreo') {
+            cargarAlertasRecientes();
+        }
+    }, 2500);
+
+    // Auto-refresco de estado de visión de insumos cuando esté en pestaña inventario
+    setInterval(() => {
+        if (AppState.tabActual === 'inventario') {
+            actualizarVisionInsumosStatus();
+        }
+    }, 3000);
+
     // Auto-refresco de métricas generales cada 10 segundos
     setInterval(() => {
         if (AppState.tabActual === 'monitoreo') {
             actualizarMetricasGenerales();
         }
     }, 10000);
+
+    // Verificación periódica de caducidades críticas y reactivos por vencer (Regla 4.2)
+    cargarAlertasCaducidad();
+    setInterval(cargarAlertasCaducidad, 8000);
 });
+
+
 
 async function obtenerInfoServidor() {
     try {
@@ -74,7 +99,7 @@ async function obtenerInfoServidor() {
 function cambiarTab(tabName) {
     AppState.tabActual = tabName;
 
-    const tabs = ['monitoreo', 'camaras', 'usuarios', 'roles'];
+    const tabs = ['monitoreo', 'inventario', 'auditoria', 'camaras', 'usuarios', 'roles'];
     tabs.forEach(t => {
         const sec = document.getElementById(`tab-${t}`);
         if (sec) {
@@ -100,15 +125,17 @@ function cambiarTab(tabName) {
         const mobBtn = document.getElementById(`mob-nav-${t}`);
         if (mobBtn) {
             if (t === tabName) {
-                mobBtn.className = "mob-item-btn flex flex-col items-center text-emerald-400 py-1 px-2 transition";
+                mobBtn.className = "mob-item-btn flex flex-col items-center text-emerald-400 py-1 px-1.5 transition";
             } else {
-                mobBtn.className = "mob-item-btn flex flex-col items-center text-slate-400 hover:text-slate-200 py-1 px-2 transition";
+                mobBtn.className = "mob-item-btn flex flex-col items-center text-slate-400 hover:text-slate-200 py-1 px-1.5 transition";
             }
         }
     });
 
     const titles = {
         monitoreo: { title: "Monitoreo en Vivo", subtitle: "Transmisión en tiempo real de áreas críticas y control perimetral" },
+        inventario: { title: "Inventario del Laboratorio", subtitle: "Gestión de reactivos, trazabilidad de existencias y anclaje fiduciario ArUco" },
+        auditoria: { title: "Registros y Auditoría Forense", subtitle: "Historial de accesos biométricos, alertas críticas y movimientos de material" },
         camaras: { title: "Gestión de Cámaras", subtitle: "Configuración de cámaras Tapo C200, clasificación por función y PTZ" },
         usuarios: { title: "Registro de Personal", subtitle: "Directorio de estudiantes, docentes y biometría facial" },
         roles: { title: "Roles y Permisos", subtitle: "Matriz de control de acceso por colorimetría de zonas ArUco" }
@@ -119,7 +146,18 @@ function cambiarTab(tabName) {
     if (headerTitle && titles[tabName]) headerTitle.textContent = titles[tabName].title;
     if (headerSubtitle && titles[tabName]) headerSubtitle.textContent = titles[tabName].subtitle;
 
-    if (tabName === 'monitoreo') cargarGridMonitoreo();
+    if (tabName === 'monitoreo') {
+        cargarGridMonitoreo();
+        cargarAlertasRecientes();
+    }
+    else if (tabName === 'inventario') {
+        cargarInsumos();
+        actualizarVisionInsumosStatus();
+    }
+    else if (tabName === 'auditoria') {
+        cargarAuditoriaResumen();
+        cambiarSubTabAuditoria(AppState.auditoriaSubTab || 'accesos');
+    }
     else if (tabName === 'camaras') cargarTablaCamaras();
     else if (tabName === 'usuarios') {
         cargarUsuarios();
@@ -133,8 +171,10 @@ function cambiarTab(tabName) {
     if (tabName !== 'usuarios') {
         detenerWebcam();
         detenerMonitoreoPosicion();
+        detenerAutoTrackingPTZ();
     }
 }
+
 
 function recargarDatosTabActual() {
     cambiarTab(AppState.tabActual);
@@ -201,24 +241,40 @@ function renderizarGridCamaras(camaras) {
             ? `<span class="text-[10px] px-2 py-0.5 rounded-full font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">🚪 Acceso Biométrico</span>`
             : `<span class="text-[10px] px-2 py-0.5 rounded-full font-bold bg-amber-500/20 text-amber-300 border border-amber-500/30">🔬 Supervisión / ArUco</span>`;
 
+        const modeSelector = `
+            <div class="flex items-center gap-1 bg-slate-950/80 p-0.5 rounded-lg border border-slate-700/80">
+                <button onclick="cambiarModoCamara(${cam.id}, 'dual')" id="btn-mode-dual-${cam.id}" title="Modo Dual: Reconocimiento Facial + ArUco Mesas" class="px-2 py-0.5 rounded text-[10px] font-bold bg-teal-500/20 text-teal-300 border border-teal-500/30 transition hover:bg-teal-500 hover:text-slate-950 active:scale-95">✨ Dual</button>
+                <button onclick="cambiarModoCamara(${cam.id}, 'aruco')" id="btn-mode-aruco-${cam.id}" title="Modo ArUco: Supervisión de Mesas y Colorimetría" class="px-2 py-0.5 rounded text-[10px] font-bold bg-slate-800 text-amber-300 border border-slate-700 transition hover:bg-amber-500 hover:text-slate-950 active:scale-95">🔬 ArUco</button>
+                <button onclick="cambiarModoCamara(${cam.id}, 'acceso')" id="btn-mode-acceso-${cam.id}" title="Modo Acceso: Reconocimiento Facial Biométrico" class="px-2 py-0.5 rounded text-[10px] font-bold bg-slate-800 text-emerald-300 border border-slate-700 transition hover:bg-emerald-500 hover:text-slate-950 active:scale-95">🚪 Facial</button>
+            </div>
+        `;
+
         return `
             <div class="glass-card rounded-2xl overflow-hidden border border-slate-800 flex flex-col transition hover:border-slate-700 shadow-xl">
                 <!-- Encabezado de la Tarjeta de Video -->
-                <div class="px-4 py-3 bg-slate-900/90 border-b border-slate-800 flex items-center justify-between">
+                <div class="px-4 py-3 bg-slate-900/90 border-b border-slate-800 flex items-center justify-between gap-2 flex-wrap">
                     <div class="flex items-center space-x-2.5 truncate">
                         <span class="flex h-2.5 w-2.5 relative shrink-0">
                             <span class="${cam.activa ? 'animate-ping' : ''} absolute inline-flex h-full w-full rounded-full ${cam.activa ? 'bg-emerald-400' : 'bg-slate-600'} opacity-75"></span>
                             <span class="relative inline-flex rounded-full h-2.5 w-2.5 ${cam.activa ? 'bg-emerald-500' : 'bg-slate-600'}"></span>
                         </span>
                         <span class="font-bold text-sm text-white truncate">${cam.nombre}</span>
+                        ${funcionBadge}
                     </div>
-                    ${funcionBadge}
+                    ${modeSelector}
                 </div>
 
                 <!-- Visor de Streaming con Bounding Boxes In-Stream -->
                 <div class="relative bg-black aspect-video flex items-center justify-center overflow-hidden group">
+                    <!-- Chip HUD superior de modo activo -->
+                    <div class="absolute top-2 left-2 z-10 flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-slate-950/85 backdrop-blur-md border border-slate-700/80 text-[10px] text-white">
+                        <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
+                        <span id="chip-mode-${cam.id}" class="font-mono text-emerald-400 font-semibold">ARUCO + BIOMETRÍA</span>
+                    </div>
+
                     ${cam.activa ? `
                         <img 
+                            id="stream-cam-${cam.id}"
                             src="${streamUrl}" 
                             alt="${cam.nombre}" 
                             class="w-full h-full object-contain transition-opacity duration-300"
@@ -261,15 +317,68 @@ function renderizarGridCamaras(camaras) {
                         <span class="text-slate-600">•</span>
                         <span class="text-[11px] font-mono text-emerald-400">${cam.tipo_stream}</span>
                     </div>
-                    <div class="flex items-center space-x-1.5">
+                    <div class="flex items-center space-x-2">
                         <span class="text-slate-500">Estado:</span>
                         <span class="font-semibold text-slate-200">${cam.stream_status || (cam.activa ? 'En vivo' : 'Inactiva')}</span>
+                        <button onclick="reconectarStream(${cam.id})" title="Forzar reconexión RTSP" class="ml-1 px-2 py-0.5 rounded bg-slate-800 hover:bg-emerald-500/20 text-slate-300 hover:text-emerald-400 border border-slate-700 hover:border-emerald-500/30 text-[10px] font-semibold transition active:scale-95 flex items-center gap-1">
+                            <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path></svg>
+                            Reconectar
+                        </button>
                     </div>
                 </div>
             </div>
         `;
     }).join('');
 }
+
+async function reconectarStream(camId) {
+    mostrarToast("Reconectando flujo RTSP de la cámara...", "info");
+    try {
+        const res = await fetch(`/api/camaras/${camId}/reconnect`, { method: "POST" });
+        const json = await res.json();
+        if (json.success) {
+            mostrarToast(json.message || "Cámara reconectada con éxito", "success");
+            const img = document.querySelector(`img[src*="/api/camaras/stream/${camId}"]`);
+            if (img) {
+                img.src = `/api/camaras/stream/${camId}?t=${Date.now()}`;
+            }
+            setTimeout(() => {
+                cargarGridMonitoreo();
+            }, 1000);
+        } else {
+            mostrarToast("Error: " + (json.error || "No se pudo reconectar"), "error");
+        }
+    } catch (e) {
+        mostrarToast("Error de red al intentar reconectar", "error");
+    }
+}
+
+function cambiarModoCamara(camId, modo) {
+    const img = document.getElementById(`stream-cam-${camId}`) || document.querySelector(`img[src*="/api/camaras/stream/${camId}"]`);
+    if (img) {
+        img.src = `/api/camaras/stream/${camId}?mode=${modo}&t=${Date.now()}`;
+        const chip = document.getElementById(`chip-mode-${camId}`);
+        if (chip) {
+            chip.textContent = modo === 'aruco' ? 'SUPERVISIÓN ARUCO' : (modo === 'acceso' ? 'ACCESO FACIAL' : 'ARUCO + BIOMETRÍA');
+            chip.className = modo === 'aruco' ? 'font-mono text-amber-400 font-semibold' : (modo === 'acceso' ? 'font-mono text-emerald-400 font-semibold' : 'font-mono text-teal-300 font-semibold');
+        }
+
+        // Resaltar botón activo
+        ['dual', 'aruco', 'acceso'].forEach(m => {
+            const b = document.getElementById(`btn-mode-${m}-${camId}`);
+            if (b) {
+                if (m === modo) {
+                    b.className = "px-2 py-0.5 rounded text-[10px] font-bold bg-teal-500 text-slate-950 shadow transition";
+                } else {
+                    b.className = "px-2 py-0.5 rounded text-[10px] font-bold bg-slate-800 text-slate-400 border border-slate-700 hover:text-white transition";
+                }
+            }
+        });
+
+        mostrarToast(`Cámara #${camId}: Modo ${modo.toUpperCase()} activado`, 'info');
+    }
+}
+
 
 function pantallaCompletaVideo(btn) {
     const container = btn.closest('.aspect-video');
@@ -793,12 +902,100 @@ function setModoFoto(modo) {
 function cambiarCamaraTapoSeleccionada() {
     const select = document.getElementById('select-camara-tapo');
     const tapoImg = document.getElementById('tapo-preview-stream');
+    const checkAutoEncuadre = document.getElementById('check-auto-encuadre');
     if (!select || !tapoImg) return;
     const camId = select.value;
     if (camId) {
-        tapoImg.src = `/api/camaras/stream/${camId}`;
+        const modoParam = (checkAutoEncuadre && checkAutoEncuadre.checked) ? '?mode=encuadre' : '';
+        tapoImg.src = `/api/camaras/stream/${camId}${modoParam}`;
     }
 }
+
+function toggleAutoEncuadre() {
+    cambiarCamaraTapoSeleccionada();
+    const check = document.getElementById('check-auto-encuadre');
+    const ovalEl = document.getElementById('face-guide-oval');
+    const isEncuadre = check && check.checked;
+    if (ovalEl) {
+        ovalEl.classList.toggle('opacity-30', isEncuadre);
+    }
+    const textoEl = document.getElementById('postura-mensaje-texto');
+    if (textoEl) {
+        textoEl.textContent = isEncuadre 
+            ? "✓ Auto-Encuadre Activo: Enfocando y recortando rostro automáticamente" 
+            : "Alinea tu rostro dentro del óvalo guía";
+    }
+}
+
+let intervalTrackingPTZ = null;
+
+async function autoCentrarPtz(silent = false) {
+    const select = document.getElementById('select-camara-tapo');
+    const camId = select ? select.value : null;
+    if (!camId) {
+        if (!silent) mostrarToast("Selecciona una cámara Tapo activa", "warning");
+        return;
+    }
+
+    const btnCentrar = document.getElementById('btn-centrar-ptz');
+    if (btnCentrar && !silent) {
+        btnCentrar.disabled = true;
+        btnCentrar.classList.add('opacity-60', 'animate-pulse');
+        mostrarToast("🤖 Buscando rostro y moviendo motores de la cámara...", "info");
+    }
+
+    try {
+        const res = await fetch(`/api/camaras/${camId}/auto_centrar_ptz`, { method: "POST" });
+        const json = await res.json();
+        if (json.success) {
+            if (!silent) {
+                mostrarToast(json.message || "✓ Rostro centrado con éxito mediante motores", "success");
+                try {
+                    await emitirVoz("Rostro encuadrado y centrado");
+                } catch (_) {}
+            }
+            setTimeout(cambiarCamaraTapoSeleccionada, 500);
+        } else {
+            if (!silent) {
+                mostrarToast(json.message || "No se pudo localizar el rostro para centrar", "warning");
+            }
+        }
+    } catch (e) {
+        if (!silent) mostrarToast("Error en solicitud de centrado PTZ", "error");
+    } finally {
+        if (btnCentrar && !silent) {
+            btnCentrar.disabled = false;
+            btnCentrar.classList.remove('opacity-60', 'animate-pulse');
+        }
+    }
+}
+
+function toggleAutoTrackingContinuo() {
+    const check = document.getElementById('check-auto-tracking');
+    if (check && check.checked) {
+        mostrarToast("🤖 Auto-Seguimiento activado: La cámara se ajustará automáticamente si te mueves", "info");
+        autoCentrarPtz(false);
+        detenerAutoTrackingPTZ();
+        intervalTrackingPTZ = setInterval(() => {
+            if (AppState.tabActual === 'usuarios' && AppState.modoFoto === 'tapo' && !AppState.rafagaEnProgreso) {
+                autoCentrarPtz(true);
+            }
+        }, 3200);
+    } else {
+        detenerAutoTrackingPTZ();
+        mostrarToast("Rastreo continuo desactivado", "info");
+    }
+}
+
+function detenerAutoTrackingPTZ() {
+    if (intervalTrackingPTZ) {
+        clearInterval(intervalTrackingPTZ);
+        intervalTrackingPTZ = null;
+    }
+    const check = document.getElementById('check-auto-tracking');
+    if (check && AppState.tabActual !== 'usuarios') check.checked = false;
+}
+
 
 function previsualizarArchivo(event) {
     const file = event.target.files[0];
@@ -856,9 +1053,12 @@ async function obtenerFrameActualBase64() {
         return canvas.toDataURL('image/jpeg', 0.90);
     } else if (AppState.modoFoto === 'tapo') {
         const select = document.getElementById('select-camara-tapo');
+        const checkAutoEncuadre = document.getElementById('check-auto-encuadre');
         const camId = select ? select.value : null;
         if (!camId) return null;
-        const res = await fetch(`/api/camaras/${camId}/snapshot?format=base64`);
+        const autoCrop = (checkAutoEncuadre && checkAutoEncuadre.checked);
+        const url = `/api/camaras/${camId}/snapshot?format=base64${autoCrop ? '&encuadre=true' : ''}`;
+        const res = await fetch(url);
         const json = await res.json();
         return (json.success && json.base64) ? json.base64 : null;
     }
@@ -939,6 +1139,12 @@ async function iniciarRafagaSecuencia() {
     const countdownNum = document.getElementById('countdown-number');
     const pasoTitulo = document.getElementById('paso-nombre-texto');
     const contadorBadge = document.getElementById('paso-contador-badge');
+
+    // Si se usa cámara Tapo, alinear y elevar al rostro antes de iniciar las fotos
+    if (AppState.modoFoto === 'tapo') {
+        mostrarToast("Alineando cámara al rostro...", "info");
+        await autoCentrarPtz(true);
+    }
 
     for (let i = 0; i < AppState.posesConfig.length; i++) {
         const pose = AppState.posesConfig[i];
@@ -1514,3 +1720,1006 @@ function mostrarToast(mensaje, tipo = 'info') {
         setTimeout(() => toast.remove(), 300);
     }, 3500);
 }
+
+// =============================================================================
+// 8. GESTIÓN Y VISUALIZACIÓN DE ALERTAS CRÍTICAS (COLORIMETRÍA ARUCO)
+// =============================================================================
+
+async function cargarAlertasRecientes() {
+    const contenedor = document.getElementById('contenedor-alertas-criticas');
+    const badgeContador = document.getElementById('contador-alertas-texto');
+    const badgeContainer = document.getElementById('badge-alertas-criticas');
+    if (!contenedor) return;
+
+    try {
+        const res = await fetch('/api/alertas/recientes?limite=15');
+        const json = await res.json();
+        if (!json.success) throw new Error(json.error);
+
+        const alertas = json.data || [];
+
+        // Actualizar Badge Rojo
+        if (badgeContador) {
+            badgeContador.textContent = `${alertas.length} Alerta(s)`;
+        }
+
+        if (badgeContainer) {
+            if (alertas.length > 0) {
+                badgeContainer.className = "px-2.5 py-0.5 rounded-full text-xs font-bold bg-rose-500/25 text-rose-300 border border-rose-500/50 inline-flex items-center gap-1.5 shadow-lg shadow-rose-950/40";
+            } else {
+                badgeContainer.className = "px-2.5 py-0.5 rounded-full text-xs font-medium bg-slate-800 text-slate-400 border border-slate-700 inline-flex items-center gap-1.5";
+            }
+        }
+
+        if (alertas.length === 0) {
+            contenedor.innerHTML = `
+                <div class="py-8 text-center text-slate-400 glass-card rounded-xl border border-dashed border-slate-800/80">
+                    <div class="inline-flex p-2.5 rounded-full bg-slate-900 mb-2 text-emerald-400">
+                        <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"></path>
+                        </svg>
+                    </div>
+                    <p class="text-xs font-semibold text-slate-300">Perímetro Seguro — Sin Intrusiones Críticas</p>
+                    <p class="text-[11px] text-slate-500 mt-0.5">La Zona Roja (Microbiología) y las áreas de mesas ArUco se encuentran despejadas.</p>
+                </div>
+            `;
+            return;
+        }
+
+        // Renderizar tarjetas de alerta con evidencia forense
+        contenedor.innerHTML = alertas.map(a => {
+            const fechaStr = a.timestamp || "Reciente";
+            const usuarioStr = a.nombre_usuario || a.id_usuario || "Desconocido";
+            const zonaStr = a.nombre_zona || "Zona Roja (Microbiología)";
+            const tipoIncidente = a.tipo_incidente || a.tipo_alerta || "INTRUSION_ZONA_ROJA";
+            const severidad = a.nivel_severidad || "ALTA";
+            const evidenciaUrl = a.evidencia_foto_path || "";
+            const esResuelta = Boolean(a.resuelta);
+
+            return `
+                <div class="glass-card rounded-xl p-3.5 sm:p-4 border ${esResuelta ? 'border-slate-800/60 opacity-60' : 'border-rose-500/40 bg-gradient-to-r from-rose-950/20 via-slate-900/60 to-slate-900/60'} transition flex flex-col md:flex-row items-start md:items-center justify-between gap-4 shadow-lg hover:border-rose-500/70">
+                    
+                    <!-- Información y Badge de Severidad -->
+                    <div class="flex items-start gap-3.5 flex-1 min-w-0">
+                        <!-- Miniatura de la Evidencia con Zoom al Clic -->
+                        <div class="relative w-20 h-16 sm:w-24 sm:h-18 rounded-lg bg-black border border-slate-700/80 overflow-hidden shrink-0 cursor-pointer group" onclick="abrirModalEvidencia('${evidenciaUrl}', '${tipoIncidente}', '${severidad}', '${zonaStr}', '${fechaStr}', '${usuarioStr}')" title="Clic para ampliar captura forense">
+                            ${evidenciaUrl ? `
+                                <img src="${evidenciaUrl}" alt="Evidencia" class="w-full h-full object-cover transition-transform duration-300 group-hover:scale-110" onerror="this.onerror=null; this.src='/static/aruco/aruco_id_21_rojo.png';">
+                                <div class="absolute inset-0 bg-slate-950/40 opacity-0 group-hover:opacity-100 transition flex items-center justify-center text-white text-[10px] font-bold">
+                                    🔍 Zoom
+                                </div>
+                            ` : `
+                                <div class="w-full h-full flex items-center justify-center text-[10px] text-slate-500">Sin foto</div>
+                            `}
+                        </div>
+
+                        <div class="space-y-1 min-w-0">
+                            <div class="flex flex-wrap items-center gap-2">
+                                <span class="px-2 py-0.5 rounded-full text-[10px] font-bold font-mono bg-rose-500/30 text-rose-300 border border-rose-500/50">
+                                    🚨 ${tipoIncidente}
+                                </span>
+                                <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-900/60 text-white border border-rose-700/60">
+                                    SEVERIDAD ${severidad}
+                                </span>
+                                ${esResuelta ? `
+                                    <span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-500/20 text-emerald-400">
+                                        ✓ Atendida
+                                    </span>
+                                ` : `
+                                    <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/20 text-amber-300 animate-pulse">
+                                        ● Activa
+                                    </span>
+                                `}
+                            </div>
+
+                            <h4 class="text-sm font-bold text-white tracking-tight flex items-center gap-1.5 truncate">
+                                <span>${zonaStr}</span>
+                            </h4>
+
+                            <p class="text-xs text-slate-300 flex flex-wrap items-center gap-x-3 gap-y-1">
+                                <span>Sujeto: <strong class="text-rose-300">${usuarioStr}</strong></span>
+                                <span class="text-slate-500">•</span>
+                                <span class="font-mono text-slate-400">${fechaStr}</span>
+                                <span class="text-slate-500">•</span>
+                                <span class="text-slate-400">${a.id_camara || 'CAM_02_AREAS'}</span>
+                            </p>
+                        </div>
+                    </div>
+
+                    <!-- Botones de Acción -->
+                    <div class="flex items-center gap-2 shrink-0 self-end md:self-center">
+                        <button onclick="abrirModalEvidencia('${evidenciaUrl}', '${tipoIncidente}', '${severidad}', '${zonaStr}', '${fechaStr}', '${usuarioStr}')" class="px-3 py-1.5 rounded-xl text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition">
+                            Ver Evidencia
+                        </button>
+                        ${!esResuelta ? `
+                            <button onclick="resolverAlerta(${a.id || a.id_alerta})" class="px-3 py-1.5 rounded-xl text-xs font-semibold bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 border border-emerald-500/40 transition">
+                                Atender
+                            </button>
+                        ` : ''}
+                    </div>
+
+                </div>
+            `;
+        }).join('');
+
+    } catch (e) {
+        console.warn('Error al cargar alertas recientes:', e);
+    }
+}
+
+async function simularIntrusionDemo() {
+    try {
+        mostrarToast("Generando simulación forense de intrusión en Zona Roja...", "info");
+        const res = await fetch('/api/alertas/simular', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ nombre_usuario: "Desconocido", cam_id: "CAM_02_AREAS" })
+        });
+        const json = await res.json();
+        if (json.success) {
+            mostrarToast("¡Intrusión en Zona Roja registrada con éxito!", "error");
+            await cargarAlertasRecientes();
+        } else {
+            throw new Error(json.error || "No se pudo simular la intrusión");
+        }
+    } catch (e) {
+        mostrarToast(e.message, "error");
+    }
+}
+
+async function resolverAlerta(alertaId) {
+    if (!alertaId) return;
+    try {
+        const res = await fetch(`/api/alertas/${alertaId}/resolver`, { method: 'POST' });
+        const json = await res.json();
+        if (json.success) {
+            mostrarToast(`Alerta #${alertaId} marcada como atendida`, "success");
+            cargarAlertasRecientes();
+        } else {
+            throw new Error(json.error);
+        }
+    } catch (e) {
+        mostrarToast(e.message, "error");
+    }
+}
+
+function abrirModalEvidencia(fotoUrl, tipo, severidad, zona, fecha, usuario) {
+    const modal = document.getElementById('modal-evidencia');
+    const img = document.getElementById('modal-evidencia-img');
+    const elTipo = document.getElementById('modal-evidencia-tipo');
+    const elSev = document.getElementById('modal-evidencia-severidad');
+    const elZona = document.getElementById('modal-evidencia-zona');
+    const elFecha = document.getElementById('modal-evidencia-fecha');
+    const elUsr = document.getElementById('modal-evidencia-usuario');
+    const dl = document.getElementById('modal-evidencia-download');
+
+    if (!modal) return;
+
+    if (img) img.src = fotoUrl || '/static/aruco/aruco_id_21_rojo.png';
+    if (elTipo) elTipo.textContent = tipo || 'INTRUSION_ZONA_ROJA';
+    if (elSev) elSev.textContent = severidad || 'ALTA';
+    if (elZona) elZona.textContent = zona || 'Zona Roja';
+    if (elFecha) elFecha.textContent = fecha || '--';
+    if (elUsr) elUsr.innerHTML = `Usuario detectado: <strong class="text-white">${usuario || 'Desconocido'}</strong>`;
+    if (dl && fotoUrl) {
+        dl.href = fotoUrl;
+        dl.download = `evidencia_${Date.now()}.jpg`;
+    }
+
+    modal.classList.remove('hidden');
+}
+
+function cerrarModalEvidencia() {
+    const modal = document.getElementById('modal-evidencia');
+    if (modal) modal.classList.add('hidden');
+}
+
+function abrirModalMarcadoresAruco() {
+    const modal = document.getElementById('modal-marcadores-aruco');
+    if (modal) modal.classList.remove('hidden');
+}
+
+function cerrarModalMarcadoresAruco() {
+    const modal = document.getElementById('modal-marcadores-aruco');
+    if (modal) modal.classList.add('hidden');
+}
+
+
+// =============================================================================
+// 9. PESTAÑA: INVENTARIO DEL LABORATORIO Y SUPERVISIÓN INSTRUMENTAL
+// =============================================================================
+
+async function cargarInsumos() {
+    try {
+        const res = await fetch('/api/insumos?activos=true');
+        const json = await res.json();
+        if (json.success) {
+            AppState.insumos = json.data || [];
+            actualizarMetricasInsumos(AppState.insumos, json.resumen_caducidad);
+            renderizarTablaInsumos(AppState.insumos);
+            actualizarSelectInsumosMovimiento(AppState.insumos);
+        }
+    } catch (e) {
+        console.error("Error cargando insumos:", e);
+        mostrarToast("No se pudo cargar el inventario", "error");
+    }
+
+    // Actualizar alertas globales de caducidad
+    cargarAlertasCaducidad();
+}
+
+async function cargarAlertasCaducidad() {
+    try {
+        const res = await fetch('/api/insumos/alertas_caducidad');
+        const json = await res.json();
+        if (json.success) {
+            actualizarAlertasCaducidadUI(json);
+        }
+    } catch (e) {
+        console.warn("No se pudieron cargar alertas de caducidad:", e);
+    }
+}
+
+function actualizarAlertasCaducidadUI(data) {
+    const btnAlerta = document.getElementById('btn-alerta-caducados');
+    const txtAlerta = document.getElementById('texto-alerta-caducados');
+    const banner = document.getElementById('banner-alerta-caducidad-global');
+    const bannerTitulo = document.getElementById('banner-caducidad-titulo');
+    const bannerDesc = document.getElementById('banner-caducidad-desc');
+
+    const caducados = data.caducados_criticos || 0;
+    const porVencer = data.proximos_a_vencer_30d || 0;
+
+    // Actualizar botón de cabecera
+    if (btnAlerta && txtAlerta) {
+        if (caducados > 0) {
+            txtAlerta.textContent = `${caducados} reactivo${caducados > 1 ? 's' : ''} caducado${caducados > 1 ? 's' : ''}`;
+            btnAlerta.className = "inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-bold bg-rose-500/20 text-rose-300 border border-rose-500/50 hover:bg-rose-500/30 transition shadow-sm animate-pulse cursor-pointer";
+            btnAlerta.classList.remove('hidden');
+        } else if (porVencer > 0) {
+            txtAlerta.textContent = `${porVencer} reactivo${porVencer > 1 ? 's' : ''} por vencer`;
+            btnAlerta.className = "inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-bold bg-amber-500/20 text-amber-300 border border-amber-500/50 hover:bg-amber-500/30 transition shadow-sm cursor-pointer";
+            btnAlerta.classList.remove('hidden');
+        } else {
+            btnAlerta.classList.add('hidden');
+        }
+    }
+
+    // Actualizar banner global
+    if (banner && bannerTitulo && bannerDesc) {
+        if (caducados > 0) {
+            bannerTitulo.textContent = `¡Alerta de Bioseguridad: ${caducados} Reactivo${caducados > 1 ? 's' : ''} Caducado${caducados > 1 ? 's' : ''}!`;
+            bannerDesc.textContent = `Hay ${caducados} producto(s) químico(s) vencido(s) en inventario. Por normativa de bioseguridad, su despacho está bloqueado y deben retirarse a merma.`;
+            banner.className = "p-4 rounded-2xl bg-gradient-to-r from-rose-950/70 via-rose-900/40 to-slate-900/80 border border-rose-500/60 text-rose-200 text-xs flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 shadow-2xl backdrop-blur-md mb-4";
+            banner.classList.remove('hidden');
+        } else if (porVencer > 0) {
+            bannerTitulo.textContent = `Atención Preventiva: ${porVencer} Reactivo${porVencer > 1 ? 's' : ''} Próximo${porVencer > 1 ? 's' : ''} a Vencer`;
+            bannerDesc.textContent = `Existen reactivos con vencimiento dentro de los próximos 30 días. Se recomienda priorizar su uso en prácticas inmediatas.`;
+            banner.className = "p-4 rounded-2xl bg-gradient-to-r from-amber-950/70 via-amber-900/40 to-slate-900/80 border border-amber-500/60 text-amber-200 text-xs flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 shadow-2xl backdrop-blur-md mb-4";
+            banner.classList.remove('hidden');
+        } else {
+            banner.classList.add('hidden');
+        }
+    }
+}
+
+function irAInventarioCaducados() {
+    cambiarTab('inventario');
+    const filtroCad = document.getElementById('filtro-insumos-caducidad');
+    if (filtroCad) {
+        filtroCad.value = 'caducados';
+        filtrarInsumos();
+    }
+}
+
+function actualizarMetricasInsumos(lista, resumenCaducidad = null) {
+    const totalEl = document.getElementById('stat-total-insumos');
+    const arucoEl = document.getElementById('stat-equipos-aruco');
+    const reactivosEl = document.getElementById('stat-reactivos-total');
+    const cadCountEl = document.getElementById('stat-caducados-count');
+    const porVencerCountEl = document.getElementById('stat-porvencer-count');
+
+    if (totalEl) totalEl.textContent = lista.length;
+    if (arucoEl) {
+        const conAruco = lista.filter(i => i.id_aruco_asociado !== null && i.id_aruco_asociado !== undefined).length;
+        arucoEl.textContent = conAruco;
+    }
+    if (reactivosEl) {
+        const reactivosCount = lista.filter(i => i.tipo === 'REACTIVO').length;
+        reactivosEl.textContent = reactivosCount;
+    }
+
+    if (cadCountEl && porVencerCountEl) {
+        if (resumenCaducidad) {
+            cadCountEl.textContent = resumenCaducidad.total_caducados || 0;
+            porVencerCountEl.textContent = resumenCaducidad.total_por_vencer_60d || 0;
+        } else {
+            cadCountEl.textContent = lista.filter(i => i.estado_caducidad === 'CADUCADO').length;
+            porVencerCountEl.textContent = lista.filter(i => i.estado_caducidad === 'POR_VENCER').length;
+        }
+    }
+}
+
+function renderizarTablaInsumos(lista) {
+    const tbody = document.getElementById('tabla-insumos-body');
+    if (!tbody) return;
+
+    if (!lista || lista.length === 0) {
+        tbody.innerHTML = `
+            <tr>
+                <td colspan="9" class="py-8 text-center text-slate-500">
+                    No se encontraron insumos registrados o que coincidan con el filtro seleccionado.
+                </td>
+            </tr>
+        `;
+        return;
+    }
+
+    const tipoBadge = {
+        'INSTRUMENTO_DIGITAL': '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/15 text-amber-300 border border-amber-500/30">Instrumento</span>',
+        'REACTIVO': '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-500/15 text-indigo-300 border border-indigo-500/30">Reactivo</span>',
+        'VIDRIERIA': '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-cyan-500/15 text-cyan-300 border border-cyan-500/30">Vidriería</span>'
+    };
+
+    const zonaColorDot = {
+        'Verde_Teoria': '<span class="w-2 h-2 rounded-full bg-emerald-400 shrink-0"></span>',
+        'Amarilla_Suelos': '<span class="w-2 h-2 rounded-full bg-amber-400 shrink-0"></span>',
+        'Roja_Microbiologia': '<span class="w-2 h-2 rounded-full bg-rose-500 shrink-0"></span>'
+    };
+
+    let html = '';
+    lista.forEach(ins => {
+        const badge = tipoBadge[ins.tipo] || `<span class="px-2 py-0.5 rounded-full text-[10px] bg-slate-800 text-slate-400">${ins.tipo}</span>`;
+        const dot = zonaColorDot[ins.codigo_color_zona] || '<span class="w-2 h-2 rounded-full bg-slate-500 shrink-0"></span>';
+
+        const arucoTag = (ins.id_aruco_asociado !== null && ins.id_aruco_asociado !== undefined)
+            ? `<div class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-lg bg-amber-950/40 border border-amber-500/40 text-amber-300 font-mono font-bold text-[11px]">
+                 <span>🏷️ #${ins.id_aruco_asociado}</span>
+                 <a href="/api/aruco/marker/${ins.id_aruco_asociado}.png" target="_blank" title="Ver marcador PNG" class="text-amber-400 hover:text-white">↗</a>
+               </div>`
+            : `<span class="text-slate-500 font-mono">--</span>`;
+
+        // Semáforo de Caducidad (Regla 4.2 PROJECT_CONTEXT.md)
+        let semaforoBadge = '';
+        let caducidadHtml = '';
+
+        if (ins.fecha_caducidad) {
+            const dias = ins.dias_restantes;
+            if (ins.estado_caducidad === 'CADUCADO') {
+                semaforoBadge = `
+                    <span class="px-2.5 py-1 rounded-full text-[10px] font-bold bg-rose-500/20 text-rose-300 border border-rose-500/40 inline-flex items-center gap-1.5 shadow-sm">
+                        <span class="w-1.5 h-1.5 rounded-full bg-rose-500 animate-ping"></span>
+                        CADUCADO
+                    </span>
+                `;
+                caducidadHtml = `
+                    <div class="font-mono text-rose-300 text-xs font-bold">${ins.fecha_caducidad}</div>
+                    <div class="text-[10px] text-rose-400 font-semibold">Venció hace ${Math.abs(dias)}d</div>
+                `;
+            } else if (ins.estado_caducidad === 'POR_VENCER') {
+                semaforoBadge = `
+                    <span class="px-2.5 py-1 rounded-full text-[10px] font-bold bg-amber-500/20 text-amber-300 border border-amber-500/40 inline-flex items-center gap-1.5 shadow-sm">
+                        <span class="w-1.5 h-1.5 rounded-full bg-amber-400"></span>
+                        POR VENCER
+                    </span>
+                `;
+                caducidadHtml = `
+                    <div class="font-mono text-amber-200 text-xs font-bold">${ins.fecha_caducidad}</div>
+                    <div class="text-[10px] text-amber-400 font-semibold">${dias} días restantes</div>
+                `;
+            } else {
+                semaforoBadge = `
+                    <span class="px-2.5 py-1 rounded-full text-[10px] font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 inline-flex items-center gap-1.5 shadow-sm">
+                        <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
+                        VIGENTE
+                    </span>
+                `;
+                caducidadHtml = `
+                    <div class="font-mono text-slate-300 text-xs">${ins.fecha_caducidad}</div>
+                    <div class="text-[10px] text-slate-400">${dias} días restantes</div>
+                `;
+            }
+        } else {
+            semaforoBadge = `
+                <span class="px-2.5 py-1 rounded-full text-[10px] font-semibold bg-slate-800 text-slate-400 border border-slate-700 inline-flex items-center gap-1">
+                    <span class="w-1.5 h-1.5 rounded-full bg-slate-500"></span>
+                    N/A
+                </span>
+            `;
+            caducidadHtml = `<span class="text-slate-500 font-mono text-[11px]">No aplica</span>`;
+        }
+
+        const msdsBtn = ins.hoja_seguridad_url ? `
+            <a href="${ins.hoja_seguridad_url}" target="_blank" title="Ver Hoja de Seguridad (FDS/MSDS)" class="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-cyan-400 border border-slate-700 transition">
+                📄
+            </a>
+        ` : '';
+
+        html += `
+            <tr class="hover:bg-slate-900/50 transition">
+                <td class="py-3 px-4">
+                    <div class="font-bold text-white text-xs">${ins.nombre}</div>
+                    <div class="font-mono text-[11px] text-emerald-400/90 font-semibold">${ins.codigo_sku}</div>
+                </td>
+                <td class="py-3 px-4">
+                    <div class="font-mono text-xs text-white font-medium">${ins.numero_lote || 'S/L'}</div>
+                    <div class="text-[10px] text-slate-400">${ins.temperatura_almacen || 'Ambiente'}</div>
+                </td>
+                <td class="py-3 px-4">
+                    ${badge}
+                </td>
+                <td class="py-3 px-4">
+                    <span class="font-mono font-bold text-white text-sm">${ins.stock_actual}</span>
+                    <span class="text-slate-400 text-xs ml-0.5">${ins.unidad_medida}</span>
+                </td>
+                <td class="py-3 px-4">
+                    ${caducidadHtml}
+                </td>
+                <td class="py-3 px-4">
+                    ${semaforoBadge}
+                </td>
+                <td class="py-3 px-4">
+                    <div class="flex items-center gap-1.5">
+                        ${dot}
+                        <span class="text-xs text-slate-200">${ins.nombre_zona || 'Sin asignar'}</span>
+                    </div>
+                </td>
+                <td class="py-3 px-4">
+                    ${arucoTag}
+                </td>
+                <td class="py-3 px-4 text-right">
+                    <div class="inline-flex items-center gap-1.5">
+                        ${msdsBtn}
+                        <button onclick="abrirModalMovimientoInsumo(${ins.id})" title="Registrar Entrada/Salida/Uso" class="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-amber-400 border border-slate-700 transition">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4"></path>
+                            </svg>
+                        </button>
+                        <button onclick="eliminarInsumo(${ins.id}, '${ins.nombre.replace(/'/g, "\\'")}')" title="Dar de baja insumo" class="p-1.5 rounded-lg bg-slate-800 hover:bg-rose-950 text-slate-400 hover:text-rose-400 border border-slate-700 hover:border-rose-800 transition">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path>
+                            </svg>
+                        </button>
+                    </div>
+                </td>
+            </tr>
+        `;
+    });
+
+    tbody.innerHTML = html;
+}
+
+function filtrarInsumos() {
+    const q = (document.getElementById('filtro-insumos-busqueda')?.value || '').toLowerCase().trim();
+    const caducidadFiltro = (document.getElementById('filtro-insumos-caducidad')?.value || 'todos').toLowerCase();
+    const tipo = (document.getElementById('filtro-insumos-tipo')?.value || '').toUpperCase();
+    const zonaId = document.getElementById('filtro-insumos-zona')?.value;
+
+    const filtrados = AppState.insumos.filter(ins => {
+        const matchQ = !q || ins.nombre.toLowerCase().includes(q) ||
+            ins.codigo_sku.toLowerCase().includes(q) ||
+            (ins.numero_lote && ins.numero_lote.toLowerCase().includes(q)) ||
+            (ins.id_aruco_asociado && String(ins.id_aruco_asociado).includes(q));
+
+        let matchCad = true;
+        if (caducidadFiltro === 'caducados') {
+            matchCad = ins.estado_caducidad === 'CADUCADO';
+        } else if (caducidadFiltro === 'por_vencer') {
+            matchCad = ins.estado_caducidad === 'POR_VENCER';
+        } else if (caducidadFiltro === 'vigentes') {
+            matchCad = ins.estado_caducidad === 'VIGENTE';
+        }
+
+        const matchTipo = !tipo || ins.tipo === tipo;
+        const matchZona = !zonaId || String(ins.id_zona_origen) === String(zonaId);
+
+        return matchQ && matchCad && matchTipo && matchZona;
+    });
+
+    renderizarTablaInsumos(filtrados);
+}
+
+function abrirModalNuevoInsumo() {
+    const modal = document.getElementById('modal-nuevo-insumo');
+    if (modal) modal.classList.remove('hidden');
+    toggleArUcoFieldNuevoInsumo();
+}
+
+function cerrarModalNuevoInsumo() {
+    const modal = document.getElementById('modal-nuevo-insumo');
+    if (modal) modal.classList.add('hidden');
+}
+
+function toggleArUcoFieldNuevoInsumo() {
+    const tipo = document.getElementById('insumo-form-tipo')?.value;
+    const box = document.getElementById('contenedor-campo-aruco');
+    if (box) {
+        if (tipo === 'INSTRUMENTO_DIGITAL') {
+            box.style.display = 'block';
+        } else {
+            box.style.display = 'block';
+        }
+    }
+}
+
+async function guardarNuevoInsumo(e) {
+    e.preventDefault();
+    const sku = document.getElementById('insumo-form-sku')?.value.trim();
+    const nombre = document.getElementById('insumo-form-nombre')?.value.trim();
+    const tipo = document.getElementById('insumo-form-tipo')?.value;
+    const stock = parseFloat(document.getElementById('insumo-form-stock')?.value || 0);
+    const unidad = document.getElementById('insumo-form-unidad')?.value;
+    const zona = document.getElementById('insumo-form-zona')?.value;
+    const aruco = document.getElementById('insumo-form-aruco')?.value.trim();
+    const lote = document.getElementById('insumo-form-lote')?.value.trim();
+    const caducidad = document.getElementById('insumo-form-caducidad')?.value;
+    const temperatura = document.getElementById('insumo-form-temperatura')?.value;
+    const msds = document.getElementById('insumo-form-msds')?.value.trim();
+
+    const payload = {
+        codigo_sku: sku,
+        nombre: nombre,
+        tipo: tipo,
+        stock_actual: stock,
+        unidad_medida: unidad,
+        id_zona_origen: zona ? parseInt(zona) : null,
+        id_aruco_asociado: aruco ? parseInt(aruco) : null,
+        numero_lote: lote || null,
+        fecha_caducidad: caducidad || null,
+        temperatura_almacen: temperatura || 'Ambiente',
+        hoja_seguridad_url: msds || null
+    };
+
+    try {
+        const res = await fetch('/api/insumos', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+        });
+        const json = await res.json();
+        if (json.success) {
+            mostrarToast(`Insumo '${nombre}' registrado con éxito`, "success");
+            cerrarModalNuevoInsumo();
+            e.target.reset();
+            cargarInsumos();
+            cargarAuditoriaResumen();
+        } else {
+            throw new Error(json.error || "No se pudo registrar el insumo");
+        }
+    } catch (err) {
+        mostrarToast(err.message, "error");
+    }
+}
+
+async function eliminarInsumo(insumoId, nombre) {
+    if (!confirm(`¿Dar de baja el insumo "${nombre}" del catálogo? Se conservarán los movimientos históricos.`)) {
+        return;
+    }
+
+    try {
+        const res = await fetch(`/api/insumos/${insumoId}`, { method: 'DELETE' });
+        const json = await res.json();
+        if (json.success) {
+            mostrarToast(json.message, "info");
+            cargarInsumos();
+            cargarAuditoriaResumen();
+        } else {
+            throw new Error(json.error || "Error al eliminar");
+        }
+    } catch (err) {
+        mostrarToast(err.message, "error");
+    }
+}
+
+function abrirModalMovimientoInsumo(idInsumo = null) {
+    const modal = document.getElementById('modal-movimiento-insumo');
+    if (!modal) return;
+
+    actualizarSelectInsumosMovimiento(AppState.insumos);
+    actualizarSelectUsuariosMovimiento(AppState.usuarios);
+
+    if (idInsumo) {
+        const sel = document.getElementById('mov-form-insumo');
+        if (sel) sel.value = String(idInsumo);
+    }
+
+    actualizarInfoStockMovimiento();
+    modal.classList.remove('hidden');
+}
+
+function cerrarModalMovimientoInsumo() {
+    const modal = document.getElementById('modal-movimiento-insumo');
+    if (modal) modal.classList.add('hidden');
+}
+
+function actualizarSelectInsumosMovimiento(lista) {
+    const sel = document.getElementById('mov-form-insumo');
+    if (!sel) return;
+
+    sel.innerHTML = lista.map(i => {
+        let badgeCad = '';
+        if (i.estado_caducidad === 'CADUCADO') badgeCad = ' [🔴 CADUCADO]';
+        else if (i.estado_caducidad === 'POR_VENCER') badgeCad = ' [🟡 POR VENCER]';
+        return `<option value="${i.id}">${i.nombre} (${i.codigo_sku})${badgeCad} — Stock: ${i.stock_actual} ${i.unidad_medida}</option>`;
+    }).join('');
+}
+
+function actualizarSelectUsuariosMovimiento(usuarios) {
+    const sel = document.getElementById('mov-form-usuario');
+    if (!sel) return;
+
+    let opts = '<option value="">Laboratorista / Sistema General</option>';
+    usuarios.forEach(u => {
+        opts += `<option value="${u.id}">${u.nombre_completo} (${u.matricula} - ${u.rol_nombre || 'Usuario'})</option>`;
+    });
+    sel.innerHTML = opts;
+}
+
+function actualizarInfoStockMovimiento() {
+    const sel = document.getElementById('mov-form-insumo');
+    const hint = document.getElementById('mov-stock-disponible-hint');
+    if (!sel || !hint) return;
+
+    const insId = parseInt(sel.value);
+    const ins = AppState.insumos.find(i => i.id === insId);
+    if (ins) {
+        let msg = `Stock disponible actual: <strong class="text-emerald-400 font-mono">${ins.stock_actual} ${ins.unidad_medida}</strong>`;
+        if (ins.numero_lote) {
+            msg += ` | Lote: <span class="font-mono text-slate-300 font-semibold">${ins.numero_lote}</span>`;
+        }
+        if (ins.estado_caducidad === 'CADUCADO') {
+            msg += `<div class="mt-1.5 p-2 rounded-lg bg-rose-500/20 border border-rose-500/40 text-rose-300 font-bold text-[11px] flex items-center gap-1.5">
+                <span>🚫</span>
+                <span>¡REACTIVO CADUCADO (${ins.fecha_caducidad})! Despacho bloqueado para Prácticas/Salida. Solo se permite MERMA.</span>
+            </div>`;
+        } else if (ins.estado_caducidad === 'POR_VENCER') {
+            msg += `<div class="mt-1.5 p-1.5 rounded-lg bg-amber-500/20 border border-amber-500/40 text-amber-300 font-medium text-[11px] flex items-center gap-1.5">
+                <span>⏱️</span>
+                <span>Atención: Vence en ${ins.dias_restantes} días (${ins.fecha_caducidad}). Priorizar consumo.</span>
+            </div>`;
+        }
+        hint.innerHTML = msg;
+    } else {
+        hint.textContent = 'Stock disponible: --';
+    }
+}
+
+async function guardarMovimientoInventario(e) {
+    e.preventDefault();
+    const idInsumo = document.getElementById('mov-form-insumo')?.value;
+    const tipo = document.getElementById('mov-form-tipo')?.value;
+    const cantidad = parseFloat(document.getElementById('mov-form-cantidad')?.value || 0);
+    const idUsuario = document.getElementById('mov-form-usuario')?.value;
+    const motivo = document.getElementById('mov-form-motivo')?.value.trim();
+
+    if (!idInsumo || cantidad <= 0) {
+        mostrarToast("Especifique un insumo y una cantidad válida mayor a 0", "warning");
+        return;
+    }
+
+    const payload = {
+        id_insumo: parseInt(idInsumo),
+        tipo_movimiento: tipo,
+        cantidad: cantidad,
+        id_usuario: idUsuario ? parseInt(idUsuario) : null,
+        motivo: motivo
+    };
+
+    try {
+        const res = await fetch('/api/insumos/movimiento', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+        });
+        const json = await res.json();
+        if (json.success) {
+            mostrarToast(json.message, "success");
+            if (json.advertencia_caducidad) {
+                setTimeout(() => mostrarToast(json.advertencia_caducidad, "warning"), 1500);
+            }
+            cerrarModalMovimientoInsumo();
+            e.target.reset();
+            cargarInsumos();
+            cargarAuditoriaResumen();
+            if (AppState.tabActual === 'auditoria') {
+                cargarAuditoriaMovimientos();
+            }
+        } else {
+            if (json.bloqueado_por_caducidad) {
+                mostrarToast(json.error, "error");
+                alert(json.error);
+            } else {
+                throw new Error(json.error || "Error al registrar movimiento");
+            }
+        }
+    } catch (err) {
+        mostrarToast(err.message, "error");
+    }
+}
+
+async function actualizarVisionInsumosStatus() {
+    try {
+        const res = await fetch('/api/insumos/vision_status');
+        const json = await res.json();
+        if (json.success) {
+            const badgeInst = document.getElementById('badge-instrumentos-visibles');
+            const badgeFrascos = document.getElementById('badge-frascos-visibles');
+            if (badgeInst) badgeInst.textContent = `${json.total_instrumentos} instrumentos en línea`;
+            if (badgeFrascos) badgeFrascos.textContent = `${json.total_reactivos} frascos detectados`;
+        }
+    } catch (e) {
+        console.debug("Vision status polling:", e);
+    }
+}
+
+
+// =============================================================================
+// 10. PESTAÑA: REGISTROS PASADOS Y AUDITORÍA FORENSE
+// =============================================================================
+
+function cambiarSubTabAuditoria(subTab) {
+    AppState.auditoriaSubTab = subTab;
+
+    const subTabs = ['accesos', 'alertas', 'movimientos'];
+    subTabs.forEach(s => {
+        const btn = document.getElementById(`aud-subtab-${s}`);
+        const view = document.getElementById(`aud-vista-${s}`);
+        if (btn) {
+            if (s === subTab) {
+                btn.className = "px-3.5 py-1.5 rounded-lg text-xs font-bold transition bg-emerald-500 text-slate-950 shadow-sm";
+            } else {
+                btn.className = "px-3.5 py-1.5 rounded-lg text-xs font-medium text-slate-400 hover:text-white transition";
+            }
+        }
+        if (view) {
+            if (s === subTab) view.classList.remove('hidden');
+            else view.classList.add('hidden');
+        }
+    });
+
+    actualizarOpcionesFiltroAuditoria(subTab);
+    cargarAuditoriaActual();
+}
+
+function actualizarOpcionesFiltroAuditoria(subTab) {
+    const sel = document.getElementById('aud-filtro-tipo');
+    if (!sel) return;
+
+    if (subTab === 'accesos') {
+        sel.innerHTML = `
+            <option value="">Todos los eventos</option>
+            <option value="ENTRADA">Entrada Autorizada</option>
+            <option value="ACCESO_DENEGADO">Acceso Denegado / Intruso</option>
+        `;
+    } else if (subTab === 'alertas') {
+        sel.innerHTML = `
+            <option value="">Todas las severidades</option>
+            <option value="CRITICA">Crítica (Zona Roja)</option>
+            <option value="ALTA">Alta (Zona Amarilla / Oclusión)</option>
+            <option value="MEDIA">Media</option>
+        `;
+    } else if (subTab === 'movimientos') {
+        sel.innerHTML = `
+            <option value="">Todos los movimientos</option>
+            <option value="ENTRADA">Entrada (Alta)</option>
+            <option value="SALIDA">Salida (Egreso)</option>
+            <option value="USO_PRACTICA">Uso en Práctica</option>
+            <option value="MERMA">Merma / Pérdida</option>
+        `;
+    }
+}
+
+function cargarAuditoriaActual() {
+    if (AppState.auditoriaSubTab === 'accesos') cargarAuditoriaAccesos();
+    else if (AppState.auditoriaSubTab === 'alertas') cargarAuditoriaAlertas();
+    else if (AppState.auditoriaSubTab === 'movimientos') cargarAuditoriaMovimientos();
+}
+
+async function cargarAuditoriaResumen() {
+    try {
+        const res = await fetch('/api/auditoria/resumen');
+        const json = await res.json();
+        if (json.success && json.data) {
+            const d = json.data;
+            const elAcc = document.getElementById('aud-kpi-accesos');
+            const elDen = document.getElementById('aud-kpi-denegados');
+            const elAlt = document.getElementById('aud-kpi-alertas');
+            const elAltP = document.getElementById('aud-kpi-alertas-pendientes');
+            const elMov = document.getElementById('aud-kpi-movimientos');
+            const elMovTot = document.getElementById('stat-movimientos-total');
+
+            if (elAcc) elAcc.textContent = d.total_accesos;
+            if (elDen) elDen.textContent = d.accesos_denegados;
+            if (elAlt) elAlt.textContent = d.total_alertas;
+            if (elAltP) elAltP.textContent = `${d.alertas_pendientes} pend.`;
+            if (elMov) elMov.textContent = d.total_movimientos_inventario;
+            if (elMovTot) elMovTot.textContent = d.total_movimientos_inventario;
+        }
+    } catch (e) {
+        console.error("Error al cargar resumen de auditoría:", e);
+    }
+}
+
+function construirQueryParamsAuditoria() {
+    const desde = document.getElementById('aud-filtro-desde')?.value;
+    const hasta = document.getElementById('aud-filtro-hasta')?.value;
+    const tipo = document.getElementById('aud-filtro-tipo')?.value;
+
+    const params = new URLSearchParams();
+    if (desde) params.append("fecha_inicio", desde);
+    if (hasta) params.append("fecha_fin", hasta);
+
+    if (AppState.auditoriaSubTab === 'accesos') {
+        if (tipo) params.append("tipo_evento", tipo);
+    } else if (AppState.auditoriaSubTab === 'alertas') {
+        if (tipo) params.append("severidad", tipo);
+    } else if (AppState.auditoriaSubTab === 'movimientos') {
+        if (tipo) params.append("tipo", tipo);
+    }
+
+    return params.toString();
+}
+
+async function cargarAuditoriaAccesos() {
+    const tbody = document.getElementById('tabla-auditoria-accesos-body');
+    if (!tbody) return;
+
+    try {
+        const qs = construirQueryParamsAuditoria();
+        const res = await fetch(`/api/auditoria/accesos?${qs}`);
+        const json = await res.json();
+        if (json.success) {
+            const data = json.data || [];
+            if (data.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="6" class="py-8 text-center text-slate-500">No hay registros de acceso en el período seleccionado.</td></tr>`;
+                return;
+            }
+
+            let html = '';
+            data.forEach(r => {
+                const esEntrada = r.tipo_evento === 'ENTRADA';
+                const badge = esEntrada
+                    ? `<span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">ENTRADA</span>`
+                    : `<span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-rose-500/20 text-rose-400 border border-rose-500/40">DENEGADO / INTRUSO</span>`;
+
+                const fechaFormateada = r.fecha_hora ? r.fecha_hora.replace('T', ' ').substring(0, 19) : '--';
+
+                html += `
+                    <tr class="hover:bg-slate-900/50 transition font-mono-numbers">
+                        <td class="py-3 px-4 font-mono text-slate-300 text-xs">${fechaFormateada}</td>
+                        <td class="py-3 px-4 font-sans font-bold text-white text-xs">${r.nombre_usuario}</td>
+                        <td class="py-3 px-4 font-sans text-slate-400 text-xs">${r.rol_usuario}</td>
+                        <td class="py-3 px-4 font-sans text-slate-300 text-xs">${r.nombre_camara || 'Cámara Puerta'}</td>
+                        <td class="py-3 px-4">${badge}</td>
+                        <td class="py-3 px-4 font-mono font-bold ${r.nivel_confianza >= 70 ? 'text-emerald-400' : 'text-slate-400'} text-xs">
+                            ${r.nivel_confianza > 0 ? `${r.nivel_confianza}%` : '--'}
+                        </td>
+                    </tr>
+                `;
+            });
+            tbody.innerHTML = html;
+        }
+    } catch (e) {
+        tbody.innerHTML = `<tr><td colspan="6" class="py-8 text-center text-rose-400">Error cargando bitácora de accesos.</td></tr>`;
+    }
+}
+
+async function cargarAuditoriaAlertas() {
+    const tbody = document.getElementById('tabla-auditoria-alertas-body');
+    if (!tbody) return;
+
+    try {
+        const qs = construirQueryParamsAuditoria();
+        const res = await fetch(`/api/auditoria/alertas?${qs}`);
+        const json = await res.json();
+        if (json.success) {
+            const data = json.data || [];
+            if (data.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="7" class="py-8 text-center text-slate-500">No hay alertas de seguridad en el período seleccionado.</td></tr>`;
+                return;
+            }
+
+            let html = '';
+            data.forEach(a => {
+                const esCritica = a.nivel_severidad === 'CRITICA';
+                const badgeSev = esCritica
+                    ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-500/25 text-rose-400 border border-rose-500/50 animate-pulse">CRÍTICA</span>`
+                    : `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/20 text-amber-400 border border-amber-500/40">${a.nivel_severidad}</span>`;
+
+                const fotoThumb = a.evidencia_foto_path
+                    ? `<button onclick="abrirModalEvidencia('${a.evidencia_foto_path}', '${a.tipo_alerta}', '${a.nivel_severidad}', '${a.nombre_zona}', '${a.timestamp}', '${a.nombre_usuario}')" class="relative group w-11 h-11 rounded-lg overflow-hidden border border-slate-700 hover:border-cyan-400 transition shrink-0 block">
+                         <img src="${a.evidencia_foto_path}" alt="Evidencia" class="w-full h-full object-cover">
+                         <span class="absolute inset-0 bg-black/40 group-hover:bg-transparent flex items-center justify-center text-[10px] text-white">🔍</span>
+                       </button>`
+                    : `<span class="text-slate-600 text-[10px]">Sin foto</span>`;
+
+                const estadoBtn = a.resuelta
+                    ? `<span class="px-2.5 py-1 rounded-full text-[10px] bg-slate-800 text-slate-400 font-semibold">Resuelta</span>`
+                    : `<button onclick="resolverAlertaDesdeAuditoria(${a.id_alerta})" class="px-3 py-1 rounded-lg bg-emerald-500/20 hover:bg-emerald-500 text-emerald-300 hover:text-slate-950 font-bold text-[10px] border border-emerald-500/40 transition">Atender</button>`;
+
+                html += `
+                    <tr class="hover:bg-slate-900/50 transition">
+                        <td class="py-3 px-4 font-mono text-slate-300 text-xs">${a.timestamp || '--'}</td>
+                        <td class="py-3 px-4">${fotoThumb}</td>
+                        <td class="py-3 px-4 font-bold text-white text-xs">${a.tipo_alerta}</td>
+                        <td class="py-3 px-4">${badgeSev}</td>
+                        <td class="py-3 px-4 text-slate-200 text-xs">${a.nombre_zona || 'Laboratorio'}</td>
+                        <td class="py-3 px-4 text-slate-400 text-xs max-w-xs truncate" title="${a.descripcion}">${a.descripcion}</td>
+                        <td class="py-3 px-4 text-right">${estadoBtn}</td>
+                    </tr>
+                `;
+            });
+            tbody.innerHTML = html;
+        }
+    } catch (e) {
+        tbody.innerHTML = `<tr><td colspan="7" class="py-8 text-center text-rose-400">Error cargando alertas de seguridad.</td></tr>`;
+    }
+}
+
+async function cargarAuditoriaMovimientos() {
+    const tbody = document.getElementById('tabla-auditoria-movimientos-body');
+    if (!tbody) return;
+
+    try {
+        const qs = construirQueryParamsAuditoria();
+        const res = await fetch(`/api/auditoria/movimientos?${qs}`);
+        const json = await res.json();
+        if (json.success) {
+            const data = json.data || [];
+            if (data.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="6" class="py-8 text-center text-slate-500">No hay movimientos de inventario registrados en el período.</td></tr>`;
+                return;
+            }
+
+            const tipoBadgeMov = {
+                'ENTRADA': '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">🟢 ENTRADA</span>',
+                'SALIDA': '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/20 text-amber-400 border border-amber-500/30">🟠 SALIDA</span>',
+                'USO_PRACTICA': '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-500/20 text-indigo-400 border border-indigo-500/30">🔵 USO PRÁCTICA</span>',
+                'MERMA': '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-500/20 text-rose-400 border border-rose-500/30">🔴 MERMA</span>'
+            };
+
+            let html = '';
+            data.forEach(m => {
+                const badge = tipoBadgeMov[m.tipo_movimiento] || `<span class="px-2 py-0.5 rounded-full text-[10px] bg-slate-800">${m.tipo_movimiento}</span>`;
+                html += `
+                    <tr class="hover:bg-slate-900/50 transition">
+                        <td class="py-3 px-4 font-mono text-slate-300 text-xs">${m.fecha_formateada || m.fecha_hora || '--'}</td>
+                        <td class="py-3 px-4">
+                            <div class="font-bold text-white text-xs">${m.nombre_insumo}</div>
+                            <div class="font-mono text-[11px] text-slate-500">${m.codigo_sku || ''}</div>
+                        </td>
+                        <td class="py-3 px-4">${badge}</td>
+                        <td class="py-3 px-4 font-mono font-bold text-white text-xs">${m.cantidad} ${m.unidad_medida}</td>
+                        <td class="py-3 px-4 text-slate-300 text-xs">${m.nombre_usuario || 'Sistema'}</td>
+                        <td class="py-3 px-4 text-slate-400 text-xs max-w-sm truncate" title="${m.motivo}">${m.motivo || '--'}</td>
+                    </tr>
+                `;
+            });
+            tbody.innerHTML = html;
+        }
+    } catch (e) {
+        tbody.innerHTML = `<tr><td colspan="6" class="py-8 text-center text-rose-400">Error cargando movimientos de inventario.</td></tr>`;
+    }
+}
+
+async function resolverAlertaDesdeAuditoria(id) {
+    await resolverAlerta(id);
+    cargarAuditoriaResumen();
+    cargarAuditoriaAlertas();
+}
+
+function aplicarFiltrosAuditoria() {
+    cargarAuditoriaActual();
+}
+
+function limpiarFiltrosAuditoria() {
+    const fDesde = document.getElementById('aud-filtro-desde');
+    const fHasta = document.getElementById('aud-filtro-hasta');
+    const fTipo = document.getElementById('aud-filtro-tipo');
+    if (fDesde) fDesde.value = '';
+    if (fHasta) fHasta.value = '';
+    if (fTipo) fTipo.value = '';
+    cargarAuditoriaActual();
+}
+
+

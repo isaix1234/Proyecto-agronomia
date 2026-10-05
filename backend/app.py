@@ -21,6 +21,9 @@ from flask_cors import CORS
 from backend.database import engine, Base
 from backend.init_db import sync_database
 from backend.routes.api_routes import api_bp, sincronizar_rostros_en_memoria
+from backend.routes.aruco_generator import aruco_bp
+from backend.routes.insumos_routes import insumos_bp
+
 
 
 def obtener_ip_local() -> str:
@@ -61,6 +64,9 @@ def create_app() -> Flask:
 
     # Registrar blueprints
     app.register_blueprint(api_bp)
+    app.register_blueprint(aruco_bp)
+    app.register_blueprint(insumos_bp)
+
 
     # Rutas frontend
     @app.route("/")

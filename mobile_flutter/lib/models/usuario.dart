@@ -1,0 +1,38 @@
+/// Modelo de datos para personal, alumnos y docentes registrados en el sistema biométrico
+class Usuario {
+  final int id;
+  final String matricula;
+  final String nombreCompleto;
+  final String correo;
+  final int? idRol;
+  final String rolNombre;
+  final bool activo;
+  final String? fotoUrl;
+  final bool tieneBiometria;
+
+  Usuario({
+    required this.id,
+    required this.matricula,
+    required this.nombreCompleto,
+    required this.correo,
+    this.idRol,
+    required this.rolNombre,
+    required this.activo,
+    this.fotoUrl,
+    this.tieneBiometria = false,
+  });
+
+  factory Usuario.fromJson(Map<String, dynamic> json) {
+    return Usuario(
+      id: json['id'] is int ? json['id'] : int.tryParse('${json['id']}') ?? 0,
+      matricula: (json['matricula'] ?? 'S/M').toString(),
+      nombreCompleto: (json['nombre_completo'] ?? 'Sin Nombre').toString(),
+      correo: (json['correo'] ?? '').toString(),
+      idRol: json['id_rol'] is int ? json['id_rol'] : int.tryParse('${json['id_rol']}'),
+      rolNombre: (json['rol_nombre'] ?? json['rol'] ?? 'Alumno').toString(),
+      activo: json['activo'] != false,
+      fotoUrl: json['foto_referencia_url']?.toString(),
+      tieneBiometria: json['tiene_vector_facial'] == true || json['vector_facial'] != null,
+    );
+  }
+}

@@ -17,13 +17,20 @@ import cv2
 import numpy as np
 
 from backend.database import get_db_context
-from backend.models.oltp_models import Rol, Usuario, Camara, BitacoraAcceso
+from backend.models.oltp_models import Rol, Usuario, Camara, BitacoraAcceso, Zona, AlertaSeguridad, Insumo, MovimientoInsumo
 from vision.rtsp_stream import RTSPStreamReader
 from vision.face_engine import face_engine
+from vision.aruco_zones import aruco_zones_engine
+from vision.detector_insumos import detector_insumos
 from vision.tapo_ptz import tapo_ptz
+from vision.ptz_tracker import PTZFaceTracker
 from vision.speaker_engine import speaker_engine
 
+
 api_bp = Blueprint("api", __name__, url_prefix="/api")
+
+# Instancia del motor de seguimiento facial activo con motores PTZ
+ptz_tracker = PTZFaceTracker(tapo_ptz, face_engine)
 
 # Directorio de subida de fotos para biometría
 UPLOAD_FOLDER = Path(__file__).resolve().parent.parent / "static" / "uploads"
@@ -69,13 +76,16 @@ def get_or_create_stream(camara: Camara) -> RTSPStreamReader:
             if stream.is_running:
                 return stream
 
-        # Construir RTSPStreamReader con la URL de la cámara y fallback a webcam
+        # Construir RTSPStreamReader con la URL de la cámara
         rtsp_url = camara.get_rtsp_url()
+        # Si la cámara tiene una IP de red real (ej: 192.168.x.x), auto_fallback=False
+        # para que nunca sea secuestrada por la webcam local oscura de la laptop
+        is_local_ip = str(camara.ip_camara).strip().lower() in ("127.0.0.1", "localhost", "")
         stream = RTSPStreamReader(
             rtsp_url=rtsp_url,
             fallback_index=0,
-            timeout_sec=4.0,
-            auto_fallback=True
+            timeout_sec=8.0,
+            auto_fallback=is_local_ip
         )
         stream.start()
         active_streams[camara.id] = stream
@@ -97,13 +107,38 @@ def registrar_evento_bitacora(user_id: Optional[int], cam_id: int, tipo: str, co
         print(f"[!] Error guardando en bitacora_accesos: {e}")
 
 
-def generate_mjpeg_stream(stream: RTSPStreamReader, cam_id: int, cam_nombre: str, cam_funcion: str):
+def generate_mjpeg_stream(stream: RTSPStreamReader, cam_id: int, cam_nombre: str, cam_funcion: str, force_mode: Optional[str] = None):
     """
-    Generador multipart JPEG con inferencia de reconocimiento facial si la cámara
-    tiene función 'ACCESO_PUERTA'.
+    Generador multipart JPEG con:
+    - Reconocimiento facial si la cámara es 'ACCESO_PUERTA'.
+    - Supervisión perimetral ArUco, colorimetría y tolerancia a sabotaje si es
+      'SUPERVISION_LABORATORIO' (o force_mode == 'aruco').
     """
     global ultimo_reconocimiento
-    es_acceso = (cam_funcion == "ACCESO_PUERTA")
+    
+    modo_req = (force_mode or "").lower().strip()
+    es_encuadre = (modo_req in ("encuadre", "face_crop", "auto_encuadre"))
+
+    if modo_req == "aruco":
+        es_supervision = True
+        es_acceso = False
+    elif modo_req == "acceso":
+        es_supervision = False
+        es_acceso = True
+    elif modo_req == "dual":
+        es_supervision = True
+        es_acceso = True
+    else:
+        # Modo por defecto inteligente:
+        if cam_funcion == "SUPERVISION_LABORATORIO":
+            es_supervision = True
+            es_acceso = False
+        else:
+            # En cámaras de acceso o pruebas (Tapo C200 escritorio):
+            # Activar MODO DUAL (Reconocimiento Facial + Detección ArUco simultánea)
+            # para que cualquier etiqueta ArUco mostrada a la cámara sea detectada y proyectada
+            es_supervision = True
+            es_acceso = True
 
     frame_counter = 0
     cached_recognition = None
@@ -116,6 +151,31 @@ def generate_mjpeg_stream(stream: RTSPStreamReader, cam_id: int, cam_nombre: str
             if ret and frame is not None and frame.size > 0:
                 frame_counter += 1
                 display_frame = frame.copy()
+
+                # Modo Auto-Encuadre: Recorta y enfoca exclusivamente el rostro
+                if es_encuadre:
+                    ok_enc, crop_face, info_enc = face_engine.encuadrar_rostro(
+                        display_frame,
+                        margen=0.55,
+                        target_size=(540, 540),
+                        min_conf=0.35,
+                        dibujar_reticula=True
+                    )
+                    if ok_enc:
+                        display_frame = crop_face
+                    else:
+                        h_d, w_d = display_frame.shape[:2]
+                        cv2.rectangle(display_frame, (0, h_d - 40), (w_d, h_d), (15, 20, 25), -1)
+                        cv2.putText(
+                            display_frame,
+                            "[AUTO-ENCUADRE ACTIVO] BUSCANDO ROSTRO... MIRE A LA CAMARA",
+                            (15, h_d - 14),
+                            cv2.FONT_HERSHEY_SIMPLEX,
+                            0.50,
+                            (0, 220, 115),
+                            1,
+                            cv2.LINE_AA
+                        )
 
                 # Realizar inferencia facial cada 3 fotogramas en cámaras de acceso
                 if es_acceso:
@@ -186,6 +246,16 @@ def generate_mjpeg_stream(stream: RTSPStreamReader, cam_id: int, cam_nombre: str
                                 2,
                                 cv2.LINE_AA
                             )
+
+                # Procesar supervisión perimetral ArUco y detección de instrumental/reactivos
+                if es_supervision:
+                    display_frame, _ = aruco_zones_engine.procesar_cuadro(display_frame, cam_id=cam_id)
+                    if (frame_counter % 3 == 0) or modo_req in ("aruco", "insumos"):
+                        try:
+                            display_frame, _ = detector_insumos.procesar_frame(display_frame)
+                        except Exception as e_ins:
+                            pass
+
 
                 # Codificar a JPEG
                 success, buffer = cv2.imencode(".jpg", display_frame, [int(cv2.IMWRITE_JPEG_QUALITY), 75])
@@ -296,8 +366,10 @@ def stream_camara(camara_id: int):
         cam_funcion = str(camara.funcion)
         stream = get_or_create_stream(camara)
 
+        mode = request.args.get("mode", "").lower().strip() or None
+
     return Response(
-        generate_mjpeg_stream(stream, cam_id, cam_nombre, cam_funcion),
+        generate_mjpeg_stream(stream, cam_id, cam_nombre, cam_funcion, force_mode=mode),
         mimetype="multipart/x-mixed-replace; boundary=frame"
     )
 
@@ -325,7 +397,50 @@ def snapshot_camara(camara_id: int):
         if not ret or frame is None:
             return jsonify({"success": False, "error": "No se pudo capturar fotograma de la cámara"}), 503
 
-        success, buffer = cv2.imencode(".jpg", frame, [int(cv2.IMWRITE_JPEG_QUALITY), 90])
+        # Si se solicita auto-encuadre exclusivo del rostro (para registro / credencial)
+        encuadre_solicitado = request.args.get("encuadre", "").lower() in ("true", "1", "yes") or \
+                              request.args.get("crop_face", "").lower() in ("true", "1", "yes")
+
+        if encuadre_solicitado:
+            ok_enc, crop_face, info_enc = face_engine.encuadrar_rostro(
+                frame,
+                margen=0.55,
+                target_size=(480, 480),
+                min_conf=0.32,
+                dibujar_reticula=False
+            )
+            if ok_enc and crop_face is not None:
+                frame = crop_face
+        else:
+            # Superposición visual de IA para visualización en tiempo real en la app móvil
+            raw_solicitado = request.args.get("raw", "").lower() in ("true", "1", "yes")
+            if not raw_solicitado:
+                display_frame = frame.copy()
+                if str(camara.funcion).strip().upper() == "ACCESO_PUERTA":
+                    uid, nombre, rol, conf, bbox = face_engine.identificar_rostro(display_frame)
+                    if bbox and nombre != "SIN_ROSTRO":
+                        x, y, w, h = bbox["x"], bbox["y"], bbox["w"], bbox["h"]
+                        es_ok = (uid is not None and nombre != "DESCONOCIDO")
+                        color = (0, 220, 115) if es_ok else (0, 50, 235)
+                        cv2.rectangle(display_frame, (x, y), (x + w, y + h), color, 2)
+                        tag_text = f"{nombre} ({conf:.0f}%)" if es_ok else "NO IDENTIFICADO"
+                        (tw, th), _ = cv2.getTextSize(tag_text, cv2.FONT_HERSHEY_SIMPLEX, 0.6, 2)
+                        cv2.rectangle(display_frame, (x, max(0, y - th - 12)), (x + tw + 14, y), color, -1)
+                        cv2.putText(
+                            display_frame,
+                            tag_text,
+                            (x + 7, y - 6),
+                            cv2.FONT_HERSHEY_SIMPLEX,
+                            0.55,
+                            (15, 20, 25) if es_ok else (255, 255, 255),
+                            2,
+                            cv2.LINE_AA
+                        )
+                elif str(camara.funcion).strip().upper() == "SUPERVISION_LABORATORIO":
+                    display_frame, _ = aruco_zones_engine.procesar_cuadro(display_frame, cam_id=camara.id)
+                frame = display_frame
+
+        success, buffer = cv2.imencode(".jpg", frame, [int(cv2.IMWRITE_JPEG_QUALITY), 85])
         if not success:
             return jsonify({"success": False, "error": "Error codificando imagen"}), 500
 
@@ -338,6 +453,78 @@ def snapshot_camara(camara_id: int):
             }), 200
 
         return Response(buffer.tobytes(), mimetype="image/jpeg")
+
+
+@api_bp.route("/camaras/<int:camara_id>/auto_centrar_ptz", methods=["POST"])
+def auto_centrar_ptz(camara_id: int):
+    """
+    Control de lazo cerrado para búsqueda, seguimiento y centrado facial activo con los motores PTZ.
+    Si la cámara está orientada hacia abajo (mesa/suelo), la eleva autónomamente
+    hasta encontrar el rostro y lo centra en el encuadre.
+    """
+    with get_db_context() as session:
+        camara = session.get(Camara, camara_id)
+        if not camara:
+            return jsonify({"success": False, "error": "Cámara no encontrada"}), 404
+
+        ip = str(camara.ip_camara)
+        user = str(camara.usuario_rtsp)
+        pwd = str(camara.password_rtsp)
+        cam_nombre = str(camara.nombre)
+        stream = get_or_create_stream(camara)
+
+    def _read_frame():
+        return stream.read()
+
+    resultado = ptz_tracker.buscar_y_encuadrar_rostro(
+        ip=ip,
+        port=2020,
+        user=user,
+        pwd=pwd,
+        get_frame_fn=_read_frame,
+        max_pasos=6
+    )
+
+    return jsonify({
+        "success": resultado.get("success", False),
+        "centrado": resultado.get("centrado", False),
+        "pasos": resultado.get("pasos", 0),
+        "movimientos": resultado.get("movimientos", []),
+        "message": f"{resultado.get('message', '')}",
+        "coords": resultado.get("coords")
+    }), (200 if resultado.get("success") else 422)
+
+
+@api_bp.route("/camaras/<int:camara_id>/reconnect", methods=["POST"])
+def reconnect_camara(camara_id: int):
+    """Fuerza la reconexión inmediata del flujo RTSP de la cámara."""
+    with get_db_context() as session:
+        camara = session.get(Camara, camara_id)
+        if not camara:
+            return jsonify({"success": False, "error": "Cámara no encontrada"}), 404
+
+        cam_nombre = str(camara.nombre)
+
+    with stream_lock:
+        if camara_id in active_streams:
+            try:
+                active_streams[camara_id].stop()
+            except Exception:
+                pass
+            del active_streams[camara_id]
+
+        with get_db_context() as session:
+            camara_obj = session.get(Camara, camara_id)
+            stream = get_or_create_stream(camara_obj)
+
+        stream.wait_until_ready(timeout=6.0)
+        status = stream.get_status()
+
+    return jsonify({
+        "success": True,
+        "message": f"Flujo reconectado exitosamente para {cam_nombre}",
+        "status": status
+    }), 200
 
 
 @api_bp.route("/camaras/<int:camara_id>/control_ptz", methods=["POST"])
@@ -557,15 +744,15 @@ def registrar_usuario():
             "error": f"Fallo en la biometría: {'; '.join(err_rostro)}. Asegúrese de mirar al frente con buena iluminación."
         }), 422
 
-    # Guardar imagen representativa en disco
+    # Guardar imagen representativa en disco (priorizando el encuadre centrado del rostro)
     safe_mat = secure_filename(matricula)
     filename = f"user_{safe_mat}_{int(time.time())}.jpg"
     file_path = UPLOAD_FOLDER / filename
-    if primary_bytes:
+    if recortes and len(recortes) > 0 and recortes[0] is not None:
+        cv2.imwrite(str(file_path), recortes[0])
+    elif primary_bytes:
         with open(file_path, "wb") as f:
             f.write(primary_bytes)
-    elif recortes and len(recortes) > 0:
-        cv2.imwrite(str(file_path), recortes[0])
 
     foto_path_guardado = str(file_path.resolve())
     foto_referencia_url = f"/static/uploads/{filename}"
@@ -924,3 +1111,335 @@ def update_rol(rol_id: int):
 
         session.flush()
         return jsonify({"success": True, "data": rol.to_dict(), "message": "Permisos actualizados"}), 200
+
+
+# =============================================================================
+# 5. ENDPOINTS DE SUPERVISIÓN ARUCO, ZONAS Y ALERTAS CRÍTICAS
+# =============================================================================
+
+@api_bp.route("/alertas/recientes", methods=["GET"])
+def get_alertas_recientes():
+    """
+    Retorna las intrusiones e incidentes perimetrales en tiempo real
+    para consumo de la interfaz web (vista Monitoreo en Vivo) y apps cliente.
+    """
+    limite = int(request.args.get("limite", 20))
+    alertas = aruco_zones_engine.obtener_alertas_recientes(limite=limite)
+    return jsonify({
+        "success": True,
+        "data": alertas,
+        "total": len(alertas)
+    }), 200
+
+
+@api_bp.route("/alertas/simular", methods=["POST"])
+def simular_alerta_intrusion():
+    """
+    Detona una alerta de intrusión en Zona Roja para demostración en vivo.
+    Guarda evidencia forense JPG en backend/static/capturas/ y registra en PostgreSQL.
+    """
+    body = request.get_json(silent=True) or request.form.to_dict() or {}
+    nombre_usuario = body.get("nombre_usuario", "Desconocido")
+    cam_id = body.get("cam_id", "CAM_02_AREAS")
+
+    alerta = aruco_zones_engine.simular_intrusion_zona_roja(
+        id_usuario=None,
+        nombre_usuario=nombre_usuario,
+        cam_id=cam_id
+    )
+
+    return jsonify({
+        "success": True,
+        "message": "Intrusión crítica en Zona Roja registrada para demostración.",
+        "data": alerta
+    }), 201
+
+
+@api_bp.route("/alertas/<int:alerta_id>/resolver", methods=["PUT", "POST"])
+def resolver_alerta(alerta_id: int):
+    """Marca un incidente de seguridad como atendido y resuelto."""
+    with get_db_context() as session:
+        alerta = session.get(AlertaSeguridad, alerta_id)
+        if not alerta:
+            return jsonify({"success": False, "error": "Alerta no encontrada"}), 404
+
+        alerta.resuelta = True
+        alerta.fecha_resolucion = datetime.now()
+        session.flush()
+        alerta_dict = alerta.to_dict()
+
+    return jsonify({
+        "success": True,
+        "data": alerta_dict,
+        "message": f"Alerta #{alerta_id} marcada como resuelta."
+    }), 200
+
+
+@api_bp.route("/zonas", methods=["GET"])
+def get_zonas():
+    """Listado del catálogo de zonas delimitadas por colorimetría ArUco."""
+    with get_db_context() as session:
+        zonas = session.query(Zona).order_by(Zona.id_zona.asc()).all()
+        data = [z.to_dict() for z in zonas]
+        return jsonify({"success": True, "data": data}), 200
+
+
+@api_bp.route("/zonas/aruco_status", methods=["GET"])
+def get_aruco_status():
+    """Retorna el estado en vivo de las zonas activas y oclusiones en memoria."""
+    zonas_activas = []
+    with aruco_zones_engine._lock:
+        now = time.time()
+        for mid, z in aruco_zones_engine.zonas_cache.items():
+            delta = now - z["last_seen"]
+            zonas_activas.append({
+                "marker_id": mid,
+                "color": z["config"]["color_nombre"],
+                "codigo_color": z["config"]["codigo_color"],
+                "nombre_zona": z["config"]["nombre"],
+                "es_critica": z["config"]["es_critica"],
+                "last_seen_sec": round(delta, 1),
+                "is_occluded": (delta > aruco_zones_engine.occlusion_timeout_sec)
+            })
+
+    return jsonify({
+        "success": True,
+        "zonas_en_memoria": zonas_activas,
+        "total": len(zonas_activas)
+    }), 200
+
+
+# =============================================================================
+# 6. INVENTARIO DEL LABORATORIO (REACTIVOS, CADUCIDADES, LOTES E INSTRUMENTOS)
+# Delegado a backend/routes/insumos_routes.py (Regla 4.2 PROJECT_CONTEXT.md)
+# =============================================================================
+
+
+# =============================================================================
+# 7. ENDPOINTS DE AUDITORÍA Y REGISTROS HISTÓRICOS
+# =============================================================================
+
+@api_bp.route("/auditoria/accesos", methods=["GET"])
+def get_auditoria_accesos():
+    """
+    Bitácora histórica de accesos físicos por reconocimiento facial.
+    Filtros soportados:
+    - fecha_inicio (YYYY-MM-DD)
+    - fecha_fin (YYYY-MM-DD)
+    - id_usuario
+    - tipo_evento ('ENTRADA', 'SALIDA', 'ACCESO_DENEGADO')
+    - limite (default 100)
+    """
+    fecha_ini_str = request.args.get("fecha_inicio")
+    fecha_fin_str = request.args.get("fecha_fin")
+    id_usuario = request.args.get("id_usuario", type=int)
+    tipo_evento = request.args.get("tipo_evento", "").strip().upper()
+    limite = min(int(request.args.get("limite", 100)), 500)
+
+    with get_db_context() as session:
+        query = session.query(BitacoraAcceso)
+
+        if id_usuario:
+            query = query.filter(BitacoraAcceso.id_usuario == id_usuario)
+        if tipo_evento in ("ENTRADA", "SALIDA", "ACCESO_DENEGADO"):
+            query = query.filter(BitacoraAcceso.tipo_evento == tipo_evento)
+        if fecha_ini_str:
+            try:
+                dt_ini = datetime.fromisoformat(fecha_ini_str)
+                query = query.filter(BitacoraAcceso.fecha_hora >= dt_ini)
+            except ValueError:
+                pass
+        if fecha_fin_str:
+            try:
+                dt_fin = datetime.fromisoformat(fecha_fin_str)
+                query = query.filter(BitacoraAcceso.fecha_hora <= dt_fin)
+            except ValueError:
+                pass
+
+        registros = query.order_by(BitacoraAcceso.fecha_hora.desc()).limit(limite).all()
+        data = [r.to_dict() for r in registros]
+
+        return jsonify({
+            "success": True,
+            "data": data,
+            "total": len(data)
+        }), 200
+
+
+@api_bp.route("/auditoria/alertas", methods=["GET"])
+def get_auditoria_alertas():
+    """
+    Historial completo de alertas perimetrales e intrusiones con captura de evidencia.
+    Filtros soportados:
+    - fecha_inicio
+    - fecha_fin
+    - severidad ('BAJA', 'MEDIA', 'ALTA', 'CRITICA')
+    - resuelta ('true', 'false')
+    - limite (default 100)
+    """
+    fecha_ini_str = request.args.get("fecha_inicio")
+    fecha_fin_str = request.args.get("fecha_fin")
+    severidad = request.args.get("severidad", "").strip().upper()
+    resuelta_param = request.args.get("resuelta")
+    limite = min(int(request.args.get("limite", 100)), 500)
+
+    with get_db_context() as session:
+        query = session.query(AlertaSeguridad)
+
+        if severidad in ("BAJA", "MEDIA", "ALTA", "CRITICA"):
+            query = query.filter(AlertaSeguridad.nivel_severidad == severidad)
+        if resuelta_param in ("true", "false"):
+            query = query.filter(AlertaSeguridad.resuelta == (resuelta_param == "true"))
+        if fecha_ini_str:
+            try:
+                dt_ini = datetime.fromisoformat(fecha_ini_str)
+                query = query.filter(AlertaSeguridad.timestamp_alerta >= dt_ini)
+            except ValueError:
+                pass
+        if fecha_fin_str:
+            try:
+                dt_fin = datetime.fromisoformat(fecha_fin_str)
+                query = query.filter(AlertaSeguridad.timestamp_alerta <= dt_fin)
+            except ValueError:
+                pass
+
+        registros = query.order_by(AlertaSeguridad.timestamp_alerta.desc()).limit(limite).all()
+        data = [r.to_dict() for r in registros]
+
+        return jsonify({
+            "success": True,
+            "data": data,
+            "total": len(data)
+        }), 200
+
+
+@api_bp.route("/auditoria/movimientos", methods=["GET"])
+def get_auditoria_movimientos():
+    """
+    Histórico consolidado de movimientos de inventario para auditoría administrativa.
+    """
+    id_insumo = request.args.get("id_insumo", type=int)
+    id_usuario = request.args.get("id_usuario", type=int)
+    tipo_mov = request.args.get("tipo", "").strip().upper()
+    fecha_ini_str = request.args.get("fecha_inicio")
+    fecha_fin_str = request.args.get("fecha_fin")
+    limite = min(int(request.args.get("limite", 100)), 500)
+
+    with get_db_context() as session:
+        query = session.query(MovimientoInsumo)
+
+        if id_insumo:
+            query = query.filter(MovimientoInsumo.id_insumo == id_insumo)
+        if id_usuario:
+            query = query.filter(MovimientoInsumo.id_usuario == id_usuario)
+        if tipo_mov in ("ENTRADA", "SALIDA", "USO_PRACTICA", "MERMA"):
+            query = query.filter(MovimientoInsumo.tipo_movimiento == tipo_mov)
+        if fecha_ini_str:
+            try:
+                dt_ini = datetime.fromisoformat(fecha_ini_str)
+                query = query.filter(MovimientoInsumo.fecha_hora >= dt_ini)
+            except ValueError:
+                pass
+        if fecha_fin_str:
+            try:
+                dt_fin = datetime.fromisoformat(fecha_fin_str)
+                query = query.filter(MovimientoInsumo.fecha_hora <= dt_fin)
+            except ValueError:
+                pass
+
+        registros = query.order_by(MovimientoInsumo.fecha_hora.desc()).limit(limite).all()
+        data = [m.to_dict() for m in registros]
+
+        return jsonify({
+            "success": True,
+            "data": data,
+            "total": len(data)
+        }), 200
+
+
+@api_bp.route("/auditoria/resumen", methods=["GET"])
+def get_auditoria_resumen():
+    """Retorna contadores y KPIs ejecutivos de auditoría para el panel administrativo."""
+    with get_db_context() as session:
+        total_accesos = session.query(BitacoraAcceso).count()
+        accesos_denegados = session.query(BitacoraAcceso).filter_by(tipo_evento="ACCESO_DENEGADO").count()
+        total_alertas = session.query(AlertaSeguridad).count()
+        alertas_pendientes = session.query(AlertaSeguridad).filter_by(resuelta=False).count()
+        total_movimientos = session.query(MovimientoInsumo).count()
+        total_insumos = session.query(Insumo).filter_by(activo=True).count()
+        instrumentos_marcados = session.query(Insumo).filter(Insumo.id_aruco_asociado != None).count()
+
+        return jsonify({
+            "success": True,
+            "data": {
+                "total_accesos": total_accesos,
+                "accesos_denegados": accesos_denegados,
+                "total_alertas": total_alertas,
+                "alertas_pendientes": alertas_pendientes,
+                "total_movimientos_inventario": total_movimientos,
+                "total_insumos_catalogo": total_insumos,
+                "instrumentos_con_aruco": instrumentos_marcados
+            }
+        }), 200
+
+
+@api_bp.route("/analytics/dw-status", methods=["GET"])
+def get_dw_status():
+    """Retorna el conteo y estado de salud de las tablas dimensionales y hechos del esquema dw."""
+    try:
+        from sqlalchemy import text
+        from backend.database import engine
+        
+        tablas_dw = [
+            "dw.dim_tiempo",
+            "dw.dim_usuario",
+            "dw.dim_zona",
+            "dw.dim_camara",
+            "dw.dim_insumo",
+            "dw.fact_accesos_seguridad",
+            "dw.fact_inventario_insumos"
+        ]
+        conteo_tablas = {}
+        with engine.connect() as conn:
+            for t in tablas_dw:
+                try:
+                    c = conn.execute(text(f"SELECT COUNT(*) FROM {t};")).scalar()
+                    conteo_tablas[t] = c
+                except Exception:
+                    conteo_tablas[t] = 0
+
+        return jsonify({
+            "success": True,
+            "esquema": "dw",
+            "modelo": "Esquema de Constelacion (Fact Constellation)",
+            "tablas": conteo_tablas
+        }), 200
+    except Exception as e:
+        return jsonify({"success": False, "error": str(e)}), 500
+
+
+@api_bp.route("/analytics/sync-dw", methods=["POST"])
+def post_sync_dw():
+    """Dispara la sincronización y actualización del proceso ETL hacia el Data Warehouse."""
+    try:
+        from data_warehouse.etl_constelacion import (
+            aplicar_ddl_constelacion,
+            poblar_dimension_tiempo,
+            sincronizar_dimensiones,
+            sincronizar_hechos_accesos_seguridad,
+            sincronizar_hechos_inventario_insumos
+        )
+        aplicar_ddl_constelacion()
+        poblar_dimension_tiempo(2026)
+        sincronizar_dimensiones()
+        sincronizar_hechos_accesos_seguridad()
+        sincronizar_hechos_inventario_insumos()
+        
+        return jsonify({
+            "success": True,
+            "message": "Sincronización ETL del Data Warehouse completada con éxito."
+        }), 200
+    except Exception as e:
+        return jsonify({"success": False, "error": str(e)}), 500
+
+

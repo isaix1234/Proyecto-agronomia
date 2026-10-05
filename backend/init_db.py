@@ -11,7 +11,8 @@ if str(raiz) not in sys.path:
 
 from sqlalchemy import inspect, text
 from backend.database import engine, Base, SessionLocal
-from backend.models.oltp_models import Rol, Usuario, Camara, BitacoraAcceso
+from backend.models.oltp_models import Rol, Usuario, Camara, BitacoraAcceso, Zona, AlertaSeguridad, Insumo, MovimientoInsumo
+
 
 
 def sync_database():
@@ -114,6 +115,98 @@ def sync_database():
                 );
             """))
 
+        # 5. Asegurar tabla alertas_seguridad y relajar constraints para soportar INTRUSION_ZONA_ROJA y ALTA
+        if "alertas_seguridad" in tablas:
+            try:
+                conn.execute(text("ALTER TABLE alertas_seguridad DROP CONSTRAINT IF EXISTS alertas_seguridad_tipo_alerta_check;"))
+                conn.execute(text("ALTER TABLE alertas_seguridad DROP CONSTRAINT IF EXISTS alertas_seguridad_nivel_severidad_check;"))
+            except Exception as ce:
+                print(f" [!] Nota sobre constraints de alertas: {ce}")
+
+        # 6. Asegurar y sincronizar tabla insumos
+        if "insumos" in tablas:
+            cols_ins = [c["name"] for c in insp.get_columns("insumos")]
+            if "id_insumo" in cols_ins and "id" not in cols_ins:
+                conn.execute(text("ALTER TABLE insumos RENAME COLUMN id_insumo TO id;"))
+                print(" -> Columna id_insumo renombrada a id en insumos")
+            if "categoria" in cols_ins and "tipo" not in cols_ins:
+                conn.execute(text("ALTER TABLE insumos ADD COLUMN tipo VARCHAR(50);"))
+                conn.execute(text("""
+                    UPDATE insumos SET tipo = CASE 
+                        WHEN UPPER(categoria) LIKE '%REACTIV%' THEN 'REACTIVO'
+                        WHEN UPPER(categoria) LIKE '%INSTRUMENT%' THEN 'INSTRUMENTO_DIGITAL'
+                        WHEN UPPER(categoria) LIKE '%VIDRI%' THEN 'VIDRIERIA'
+                        ELSE 'REACTIVO'
+                    END;
+                """))
+                conn.execute(text("ALTER TABLE insumos ALTER COLUMN tipo SET NOT NULL;"))
+                print(" -> Columna tipo agregada y mapeada en insumos")
+            if "categoria" in cols_ins:
+                conn.execute(text("ALTER TABLE insumos ALTER COLUMN categoria DROP NOT NULL;"))
+            conn.execute(text("ALTER TABLE insumos DROP CONSTRAINT IF EXISTS insumos_categoria_check;"))
+            conn.execute(text("ALTER TABLE insumos DROP CONSTRAINT IF EXISTS insumos_unidad_medida_check;"))
+            if "id_aruco_adherido" in cols_ins and "id_aruco_asociado" not in cols_ins:
+                conn.execute(text("ALTER TABLE insumos RENAME COLUMN id_aruco_adherido TO id_aruco_asociado;"))
+                print(" -> Columna id_aruco_adherido renombrada a id_aruco_asociado")
+            if "id_zona_almacen" in cols_ins and "id_zona_origen" not in cols_ins:
+                conn.execute(text("ALTER TABLE insumos RENAME COLUMN id_zona_almacen TO id_zona_origen;"))
+                print(" -> Columna id_zona_almacen renombrada a id_zona_origen")
+            if "activo" not in cols_ins:
+                conn.execute(text("ALTER TABLE insumos ADD COLUMN activo BOOLEAN NOT NULL DEFAULT TRUE;"))
+                print(" -> Columna activo agregada a insumos")
+            if "numero_lote" not in cols_ins:
+                conn.execute(text("ALTER TABLE insumos ADD COLUMN numero_lote VARCHAR(50);"))
+                print(" -> Columna numero_lote agregada a insumos")
+            if "fecha_ingreso" not in cols_ins:
+                conn.execute(text("ALTER TABLE insumos ADD COLUMN fecha_ingreso DATE DEFAULT CURRENT_DATE;"))
+                print(" -> Columna fecha_ingreso agregada a insumos")
+            if "fecha_caducidad" not in cols_ins:
+                conn.execute(text("ALTER TABLE insumos ADD COLUMN fecha_caducidad DATE;"))
+                print(" -> Columna fecha_caducidad agregada a insumos")
+            if "fecha_apertura" not in cols_ins:
+                conn.execute(text("ALTER TABLE insumos ADD COLUMN fecha_apertura DATE;"))
+                print(" -> Columna fecha_apertura agregada a insumos")
+            if "temperatura_almacen" not in cols_ins:
+                conn.execute(text("ALTER TABLE insumos ADD COLUMN temperatura_almacen VARCHAR(50) DEFAULT 'Ambiente';"))
+                print(" -> Columna temperatura_almacen agregada a insumos")
+            if "hoja_seguridad_url" not in cols_ins:
+                conn.execute(text("ALTER TABLE insumos ADD COLUMN hoja_seguridad_url VARCHAR(255);"))
+                print(" -> Columna hoja_seguridad_url agregada a insumos")
+        else:
+            conn.execute(text("""
+                CREATE TABLE IF NOT EXISTS insumos (
+                    id INT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+                    codigo_sku VARCHAR(50) NOT NULL UNIQUE,
+                    nombre VARCHAR(150) NOT NULL,
+                    tipo VARCHAR(50) NOT NULL,
+                    stock_actual FLOAT NOT NULL DEFAULT 0.0,
+                    unidad_medida VARCHAR(20) NOT NULL DEFAULT 'unidad',
+                    id_zona_origen INT REFERENCES zonas(id_zona) ON DELETE SET NULL,
+                    id_aruco_asociado INT UNIQUE,
+                    activo BOOLEAN NOT NULL DEFAULT TRUE,
+                    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+                );
+            """))
+
+        # 7. Asegurar tabla movimientos_insumo
+        conn.execute(text("""
+            CREATE TABLE IF NOT EXISTS movimientos_insumo (
+                id INT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+                id_insumo INT NOT NULL REFERENCES insumos(id) ON DELETE CASCADE,
+                id_usuario INT REFERENCES usuarios(id) ON DELETE SET NULL,
+                tipo_movimiento VARCHAR(30) NOT NULL,
+                cantidad FLOAT NOT NULL,
+                fecha_hora TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                motivo TEXT
+            );
+        """))
+
+
+    # Asegurar directorio de capturas de evidencia
+    capturas_dir = Path(__file__).resolve().parent / "static" / "capturas"
+    capturas_dir.mkdir(parents=True, exist_ok=True)
+
     # Crear todas las demás tablas declaradas en Base si no existen
     Base.metadata.create_all(bind=engine)
     print("[OK] Tablas aseguradas y sincronizadas.")
@@ -171,6 +264,12 @@ def seed_roles_and_defaults():
                 camara.funcion = "ACCESO_PUERTA"
                 session.commit()
 
+        # Sembrar Zonas delimitadas por ArUco si no existen
+        seed_zonas(session)
+
+        # Sembrar Insumos e Instrumentos iniciales si la tabla está vacía
+        seed_insumos(session)
+
     except Exception as e:
         session.rollback()
         print(f"[!] Error al sembrar datos: {e}")
@@ -178,5 +277,167 @@ def seed_roles_and_defaults():
         session.close()
 
 
+def seed_zonas(session):
+    zonas_base = [
+        {
+            "id_zona": 1,
+            "nombre_zona": "Zona Verde — Área Teórica y Casilleros",
+            "codigo_color": "Verde_Teoria",
+            "id_aruco_ancla": 1,
+            "nivel_riesgo": "Bajo",
+            "aforo_maximo": 25,
+            "requiere_acreditacion": False,
+            "descripcion": "Zona de libre tránsito, casilleros y trabajo teórico. ArUco IDs 1-10."
+        },
+        {
+            "id_zona": 2,
+            "nombre_zona": "Zona Amarilla — Mesa de Suelos y pH",
+            "codigo_color": "Amarilla_Suelos",
+            "id_aruco_ancla": 11,
+            "nivel_riesgo": "Medio",
+            "aforo_maximo": 10,
+            "requiere_acreditacion": True,
+            "descripcion": "Área técnica de análisis de suelos, potenciómetros y humedad. ArUco IDs 11-20."
+        },
+        {
+            "id_zona": 3,
+            "nombre_zona": "Zona Roja — Microbiología y Cabina de Bioseguridad",
+            "codigo_color": "Roja_Microbiologia",
+            "id_aruco_ancla": 21,
+            "nivel_riesgo": "Critico",
+            "aforo_maximo": 4,
+            "requiere_acreditacion": True,
+            "descripcion": "Área de riesgo biológico y manipulación de reactivos controlados. ArUco IDs 21-30."
+        }
+    ]
+
+    for z_data in zonas_base:
+        z_exist = session.query(Zona).filter_by(id_aruco_ancla=z_data["id_aruco_ancla"]).first()
+        if not z_exist:
+            nueva_zona = Zona(**z_data)
+            session.add(nueva_zona)
+    session.commit()
+
+
+def seed_insumos(session):
+    total_insumos = session.query(Insumo).count()
+    if total_insumos > 0:
+        return
+
+    # Buscar zonas para asociar
+    zv = session.query(Zona).filter_by(id_aruco_ancla=1).first()
+    za = session.query(Zona).filter_by(id_aruco_ancla=11).first()
+    zr = session.query(Zona).filter_by(id_aruco_ancla=21).first()
+
+    id_zv = zv.id_zona if zv else None
+    id_za = za.id_zona if za else None
+    id_zr = zr.id_zona if zr else None
+
+    insumos_semilla = [
+        # Instrumentos con ArUco (>= 40)
+        {
+            "codigo_sku": "INS-PH-040",
+            "nombre": "Medidor de pH Digital Multiparámetro",
+            "tipo": "INSTRUMENTO_DIGITAL",
+            "stock_actual": 3.0,
+            "unidad_medida": "unidad",
+            "id_zona_origen": id_za,
+            "id_aruco_asociado": 40,
+            "activo": True
+        },
+        {
+            "codigo_sku": "INS-BAL-041",
+            "nombre": "Balanza Analítica de Humedad de Suelos",
+            "tipo": "INSTRUMENTO_DIGITAL",
+            "stock_actual": 2.0,
+            "unidad_medida": "unidad",
+            "id_zona_origen": id_za,
+            "id_aruco_asociado": 41,
+            "activo": True
+        },
+        {
+            "codigo_sku": "INS-AGI-042",
+            "nombre": "Agitador Magnético con Calefacción",
+            "tipo": "INSTRUMENTO_DIGITAL",
+            "stock_actual": 4.0,
+            "unidad_medida": "unidad",
+            "id_zona_origen": id_zv,
+            "id_aruco_asociado": 42,
+            "activo": True
+        },
+        # Reactivos (botellas / frascos detectables por YOLO)
+        {
+            "codigo_sku": "REA-H2SO4-01",
+            "nombre": "Ácido Sulfúrico Concentrado 98% (Frasco)",
+            "tipo": "REACTIVO",
+            "stock_actual": 2500.0,
+            "unidad_medida": "ml",
+            "id_zona_origen": id_zr,
+            "id_aruco_asociado": None,
+            "activo": True
+        },
+        {
+            "codigo_sku": "REA-NAOH-02",
+            "nombre": "Hidróxido de Sodio en Lentejas",
+            "tipo": "REACTIVO",
+            "stock_actual": 1200.0,
+            "unidad_medida": "g",
+            "id_zona_origen": id_za,
+            "id_aruco_asociado": None,
+            "activo": True
+        },
+        {
+            "codigo_sku": "REA-ETOH-03",
+            "nombre": "Alcohol Etílico al 96% Desnaturalizado",
+            "tipo": "REACTIVO",
+            "stock_actual": 5000.0,
+            "unidad_medida": "ml",
+            "id_zona_origen": id_zv,
+            "id_aruco_asociado": None,
+            "activo": True
+        },
+        # Vidriería
+        {
+            "codigo_sku": "VID-MAT-250",
+            "nombre": "Matraz Erlenmeyer Pyrex 250 ml",
+            "tipo": "VIDRIERIA",
+            "stock_actual": 18.0,
+            "unidad_medida": "unidad",
+            "id_zona_origen": id_zv,
+            "id_aruco_asociado": None,
+            "activo": True
+        },
+        {
+            "codigo_sku": "VID-PROB-100",
+            "nombre": "Probeta Graduada de Vidrio 100 ml",
+            "tipo": "VIDRIERIA",
+            "stock_actual": 12.0,
+            "unidad_medida": "unidad",
+            "id_zona_origen": id_zv,
+            "id_aruco_asociado": None,
+            "activo": True
+        }
+    ]
+
+    for item_data in insumos_semilla:
+        ins = Insumo(**item_data)
+        session.add(ins)
+        session.flush()
+
+        # Registrar movimiento inicial de apertura de inventario
+        mov = MovimientoInsumo(
+            id_insumo=ins.id,
+            id_usuario=None,
+            tipo_movimiento="ENTRADA",
+            cantidad=ins.stock_actual,
+            motivo="Carga inicial de inventario de laboratorio"
+        )
+        session.add(mov)
+
+    session.commit()
+    print(f"[+] Se sembraron {len(insumos_semilla)} insumos con sus movimientos iniciales.")
+
+
 if __name__ == "__main__":
     sync_database()
+

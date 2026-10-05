@@ -86,7 +86,7 @@ class RTSPStreamReader:
         self,
         rtsp_url: str = DEFAULT_RTSP_URL,
         fallback_index: int = 0,
-        timeout_sec: float = 5.0,
+        timeout_sec: float = 8.0,
         auto_fallback: bool = True
     ) -> None:
         """
@@ -132,7 +132,7 @@ class RTSPStreamReader:
         logger.info("Hilo de captura iniciado.")
         return self
 
-    def wait_until_ready(self, timeout: float = 6.0) -> bool:
+    def wait_until_ready(self, timeout: float = 8.0) -> bool:
         """
         Espera de forma bloqueante hasta obtener el primer fotograma válido o agotar el tiempo.
         
@@ -171,10 +171,10 @@ class RTSPStreamReader:
 
         cap = capture_container.get("cap")
         if cap is not None and cap.isOpened():
-            # Verificar si realmente se puede leer un fotograma inicial
+            # Permitir hasta 5.0s para decodificar el primer I-frame H.264
             start_check = time.time()
             frame_obtained = False
-            while (time.time() - start_check) < 2.0:
+            while (time.time() - start_check) < 5.0:
                 ret, test_frame = cap.read()
                 if ret and test_frame is not None and test_frame.size > 0:
                     frame_obtained = True
@@ -185,7 +185,7 @@ class RTSPStreamReader:
                 logger.info("[OK] Conexión RTSP establecida con Tapo C200.")
                 return cap
             else:
-                logger.warning("Cámara RTSP abrió conexión pero no envió fotogramas válidos.")
+                logger.warning("Cámara RTSP abrió conexión pero no envió fotogramas válidos en 5s.")
                 cap.release()
 
         return None
@@ -215,6 +215,25 @@ class RTSPStreamReader:
 
         return None
 
+    def force_reconnect(self) -> bool:
+        """Fuerza la reconexión inmediata al flujo RTSP de la cámara."""
+        logger.info(f"Forzando reconexión inmediata de RTSP a {self.rtsp_url}...")
+        rtsp_cap = self._open_rtsp_capture()
+        if rtsp_cap is not None:
+            with self._lock:
+                old_cap = self.cap
+                self.cap = rtsp_cap
+                self.source_status = self.SOURCE_RTSP
+                self.is_connected = True
+            if old_cap is not None:
+                try:
+                    old_cap.release()
+                except Exception:
+                    pass
+            logger.info("[OK] Reconexión manual exitosa a Tapo C200.")
+            return True
+        return False
+
     def _worker_loop(self) -> None:
         """Bucle principal de ejecución del hilo secundario."""
         # 1. Primer intento: Conectar a Tapo C200
@@ -235,10 +254,32 @@ class RTSPStreamReader:
             self.is_connected = False
 
         last_successful_read = time.time()
-        prev_time = time.time()
+        last_rtsp_retry = time.time()
 
         # 2. Bucle continuo de captura
         while self.is_running:
+            now = time.time()
+
+            # Si estamos en fallback a Webcam o desconectados, y tenemos URL RTSP configurada,
+            # reintentar periódicamente (cada 12 segundos) reconectar al flujo RTSP real
+            if self.rtsp_url and self.source_status != self.SOURCE_RTSP and (now - last_rtsp_retry > 12.0):
+                last_rtsp_retry = now
+                logger.info(f"Verificando disponibilidad de Tapo C200 ({self.rtsp_url})...")
+                rtsp_cap = self._open_rtsp_capture()
+                if rtsp_cap is not None:
+                    logger.info("[OK] Flujo RTSP recuperado. Promoviendo de vuelta a Tapo C200.")
+                    with self._lock:
+                        old_cap = self.cap
+                        self.cap = rtsp_cap
+                        self.source_status = self.SOURCE_RTSP
+                        self.is_connected = True
+                    if old_cap is not None:
+                        try:
+                            old_cap.release()
+                        except Exception:
+                            pass
+                    last_successful_read = now
+
             if self.cap is not None and self.cap.isOpened():
                 ret, frame = self.cap.read()
                 now = time.time()

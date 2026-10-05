@@ -100,6 +100,13 @@ Transformación sistemática de datos operativos en políticas institucionales m
   - Usar backend `cv2.CAP_FFMPEG`.
   - Establecer buffer mínimo: `cap.set(cv2.CAP_PROP_BUFFERSIZE, 1)`.
   - Implementar lectura en hilo independiente (`ThreadedCamera`) que descarte cuadros viejos para garantizar inferencia en tiempo real a 30 FPS.
+  ### 4.2. Módulo de Inventario Crítico y Trazabilidad de Caducidades
+* **Gestión de Lotes:** Cada insumo químico/biológico registra número de lote y fecha límite de caducidad.
+* **Regla de Negocio (Semaforización de Reactivos):**
+  - Vigente: > 60 días restantes.
+  - Alerta Preventiva: <= 60 días restantes.
+  - Caducado: Fecha actual > fecha_caducidad (Estado automático: `CADUCADO`, bloquea despacho).
+* **Conexión con BI:** El Data Mart de Inventario analiza la tasa de merma por insumos caducados sin utilizar vs. insumos consumidos por práctica.
 ---
 
 ### 5. Estructura Completa del Repositorio de Código

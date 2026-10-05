@@ -21,6 +21,12 @@ env/
 *.log
 sample_stream_*.jpg
 backend/static/uploads/user_*_*.jpg
+snapshot_cam_*.jpg
+test_Cam_*.jpg
+test_encuadre.jpg
+aruco_*_test*.jpg
+aruco_test_output.jpg
 
 # Modelos binarios grandes si se desea (opcional, pero mantenemos referencia)
 # *.onnx
+

@@ -186,6 +186,113 @@ class FaceBiometricEngine:
                 "bbox": {"x": x, "y": y, "w": w, "h": h}
             }
 
+    def encuadrar_rostro(
+        self,
+        frame: np.ndarray,
+        margen: float = 0.55,
+        target_size: Optional[Tuple[int, int]] = (480, 480),
+        min_conf: float = 0.35,
+        dibujar_reticula: bool = False
+    ) -> Tuple[bool, np.ndarray, Optional[Dict]]:
+        """
+        Detecta el rostro principal en el fotograma y genera un encuadre
+        centrado exclusivamente en el rostro y hombros (estilo fotografía de credencial/biométrica).
+        
+        :param frame: Fotograma BGR completo (e.g. 1280x720 de Tapo C200).
+        :param margen: Proporción de margen alrededor de la cara (0.55 = 55% extra alrededor).
+        :param target_size: Tamaño final del encuadre (ancho, alto). Si es None, no reescala.
+        :param min_conf: Umbral mínimo de confianza para detección facial.
+        :param dibujar_reticula: Si es True, dibuja una retícula biométrica sutil en el recorte.
+        :return: (detectado, imagen_encuadrada, bbox_info)
+        """
+        if frame is None or frame.size == 0:
+            return False, frame, None
+
+        alto, ancho = frame.shape[:2]
+        with self._lock:
+            self.detector.setInputSize((ancho, alto))
+            original_thresh = self.detector.getScoreThreshold()
+            self.detector.setScoreThreshold(min_conf)
+            _, faces = self.detector.detect(frame)
+            self.detector.setScoreThreshold(original_thresh)
+
+        if faces is None or len(faces) == 0:
+            return False, frame.copy(), None
+
+        # Seleccionar rostro con mayor área/confianza
+        cara = faces[0]
+        if len(faces) > 1:
+            cara = max(faces, key=lambda f: (f[2] * f[3]) * f[14])
+
+        x, y, w, h = float(cara[0]), float(cara[1]), float(cara[2]), float(cara[3])
+        conf = float(cara[14])
+        cx = x + w / 2.0
+        cy = y + h / 2.0
+
+        # Dimensión del encuadre cuadrado
+        face_size = max(w, h)
+        crop_dim = int(face_size * (1.0 + margen * 2.0))
+        # Limitar para que no sea menor a 200px ni mayor que las dimensiones del frame
+        crop_dim = max(crop_dim, 200)
+        crop_dim = min(crop_dim, alto, ancho)
+
+        # Centro vertical con ligero desplazamiento hacia arriba para dar espacio al mentón/cuello
+        y_center = cy - (face_size * 0.12)
+
+        x1 = int(cx - crop_dim / 2.0)
+        y1 = int(y_center - crop_dim / 2.0)
+        x2 = x1 + crop_dim
+        y2 = y1 + crop_dim
+
+        # Ajuste de bordes manteniendo la dimensión de recorte
+        if x1 < 0:
+            x2 = min(ancho, x2 - x1)
+            x1 = 0
+        if y1 < 0:
+            y2 = min(alto, y2 - y1)
+            y1 = 0
+        if x2 > ancho:
+            x1 = max(0, x1 - (x2 - ancho))
+            x2 = ancho
+        if y2 > alto:
+            y1 = max(0, y1 - (y2 - alto))
+            y2 = alto
+
+        crop = frame[y1:y2, x1:x2].copy()
+
+        if dibujar_reticula:
+            # Dibujar esquinas tipo retícula biométrica de encuadre en el recorte
+            ch, cw = crop.shape[:2]
+            c_color = (0, 220, 115)  # Verde esmeralda
+            line_len = int(cw * 0.08)
+            t = 2
+            # Esquina superior izquierda
+            cv2.line(crop, (10, 10), (10 + line_len, 10), c_color, t)
+            cv2.line(crop, (10, 10), (10, 10 + line_len), c_color, t)
+            # Esquina superior derecha
+            cv2.line(crop, (cw - 10, 10), (cw - 10 - line_len, 10), c_color, t)
+            cv2.line(crop, (cw - 10, 10), (cw - 10, 10 + line_len), c_color, t)
+            # Esquina inferior izquierda
+            cv2.line(crop, (10, ch - 10), (10 + line_len, ch - 10), c_color, t)
+            cv2.line(crop, (10, ch - 10), (10, ch - 10 - line_len), c_color, t)
+            # Esquina inferior derecha
+            cv2.line(crop, (cw - 10, ch - 10), (cw - 10 - line_len, ch - 10), c_color, t)
+            cv2.line(crop, (cw - 10, ch - 10), (cw - 10, ch - 10 - line_len), c_color, t)
+
+            # Etiqueta de encuadre activo
+            cv2.putText(crop, "ENCUADRE FACIAL ACTIVO", (14, ch - 16), cv2.FONT_HERSHEY_SIMPLEX, 0.45, c_color, 1, cv2.LINE_AA)
+
+        if target_size and crop.shape[0] > 0 and crop.shape[1] > 0:
+            crop = cv2.resize(crop, target_size, interpolation=cv2.INTER_LANCZOS4)
+
+        info = {
+            "x": int(x), "y": int(y), "w": int(w), "h": int(h),
+            "cx": float(cx), "cy": float(cy),
+            "confianza": float(conf),
+            "crop_coords": [x1, y1, x2, y2]
+        }
+        return True, crop, info
+
     def registrar_rostro(
         self,
         imagen_input: Union[bytes, str, Path, np.ndarray]
