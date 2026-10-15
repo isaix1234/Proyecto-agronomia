@@ -377,6 +377,16 @@ class ApiService {
       ),
       Usuario(
         id: 2,
+        matricula: 'E9-RUSSELL-2026',
+        nombreCompleto: 'Russell Méndez Lugo',
+        correo: 'russell@it-tizimin.edu.mx',
+        idRol: 1,
+        rolNombre: 'Lead Developer / Alumno Agronomía',
+        activo: true,
+        tieneBiometria: true,
+      ),
+      Usuario(
+        id: 3,
         matricula: '2026-DOC-02',
         nombreCompleto: 'Dra. Elena Ramos',
         correo: 'elena@agronomia.mx',
