@@ -36,12 +36,10 @@ class _CredencialScreenState extends State<CredencialScreen> {
   }
 
   Future<void> _cargarUsuariosBackend() async {
-    setState(() => _cargando = true);
     final lista = await _api.fetchUsuarios();
     if (mounted) {
       setState(() {
         _usuariosDisponibles = lista;
-        _cargando = false;
         // Si el titular actual está en la lista obtenida, sincronizar
         final match = lista.where((u) => u.matricula == _usuarioActual.matricula).firstOrNull;
         if (match != null) {
