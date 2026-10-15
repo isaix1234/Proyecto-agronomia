@@ -17,7 +17,6 @@ class _CredencialScreenState extends State<CredencialScreen> {
   final ApiService _api = ApiService();
   List<Usuario> _usuariosDisponibles = [];
   late Usuario _usuarioActual;
-  bool _cargando = false;
 
   @override
   void initState() {
@@ -492,7 +491,7 @@ class _CredencialScreenState extends State<CredencialScreen> {
                             children: [
                               Text(
                                 'CÓDIGO FIDUCIARIO ARUCO #${_usuarioActual.id}',
-                                style: AppTheme.monoStyle(fontSize: 11, color: Colors.white, weight: FontWeight.w700),
+                                style: AppTheme.monoStyle(fontSize: 11, color: Colors.white, fontWeight: FontWeight.w700),
                               ),
                               const SizedBox(height: 2),
                               Text(
