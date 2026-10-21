@@ -9,6 +9,8 @@ class ResumenSistema {
   final int instrumentosAruco;
   final int totalCaducados;
   final int totalPorVencer;
+  final int aforoActual;
+  final int aforoMaximo;
 
   ResumenSistema({
     this.totalAccesos = 0,
@@ -20,6 +22,8 @@ class ResumenSistema {
     this.instrumentosAruco = 0,
     this.totalCaducados = 0,
     this.totalPorVencer = 0,
+    this.aforoActual = 10,
+    this.aforoMaximo = 35,
   });
 
   factory ResumenSistema.fromJson(Map<String, dynamic> json) {
@@ -33,6 +37,8 @@ class ResumenSistema {
       instrumentosAruco: json['instrumentos_con_aruco'] ?? 0,
       totalCaducados: json['total_caducados'] ?? 0,
       totalPorVencer: json['total_por_vencer'] ?? 0,
+      aforoActual: json['aforo_actual'] ?? json['personas_presentes'] ?? 8,
+      aforoMaximo: json['aforo_maximo'] ?? 25,
     );
   }
 }

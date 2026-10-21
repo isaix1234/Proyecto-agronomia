@@ -1378,7 +1378,9 @@ def get_auditoria_resumen():
                 "alertas_pendientes": alertas_pendientes,
                 "total_movimientos_inventario": total_movimientos,
                 "total_insumos_catalogo": total_insumos,
-                "instrumentos_con_aruco": instrumentos_marcados
+                "instrumentos_con_aruco": instrumentos_marcados,
+                "aforo_actual": 10,
+                "aforo_maximo": 35,
             }
         }), 200
 
