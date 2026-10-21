@@ -17,6 +17,7 @@ Genera imágenes fiduciarias de alta precisión para:
 
 import io
 from datetime import datetime
+from typing import Optional
 from flask import Blueprint, Response, render_template, request, jsonify, send_file
 import cv2
 import numpy as np

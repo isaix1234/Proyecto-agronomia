@@ -40,7 +40,9 @@ class ApiService {
   // =========================================================================
   Future<ResumenSistema> fetchResumen() async {
     try {
-      final res = await http.get(Uri.parse('$_baseUrl/api/auditoria/resumen')).timeout(_timeout);
+      final res = await http
+          .get(Uri.parse('$_baseUrl/api/auditoria/resumen'))
+          .timeout(_timeout);
       if (res.statusCode == 200) {
         final json = jsonDecode(res.body);
         if (json['success'] == true && json['data'] != null) {
@@ -48,12 +50,16 @@ class ApiService {
 
           // Intentar obtener contadores de caducidad desde /api/insumos
           try {
-            final resIns = await http.get(Uri.parse('$_baseUrl/api/insumos')).timeout(_timeout);
+            final resIns = await http
+                .get(Uri.parse('$_baseUrl/api/insumos'))
+                .timeout(_timeout);
             if (resIns.statusCode == 200) {
               final jsonIns = jsonDecode(resIns.body);
               if (jsonIns['resumen_caducidad'] != null) {
-                data['total_caducados'] = jsonIns['resumen_caducidad']['total_caducados'];
-                data['total_por_vencer'] = jsonIns['resumen_caducidad']['total_por_vencer_60d'];
+                data['total_caducados'] =
+                    jsonIns['resumen_caducidad']['total_caducados'];
+                data['total_por_vencer'] =
+                    jsonIns['resumen_caducidad']['total_por_vencer_60d'];
               }
             }
           } catch (_) {}
@@ -76,6 +82,8 @@ class ApiService {
       instrumentosAruco: 2,
       totalCaducados: 3,
       totalPorVencer: 2,
+      aforoActual: 8,
+      aforoMaximo: 25,
     );
   }
 
@@ -84,11 +92,15 @@ class ApiService {
   // =========================================================================
   Future<List<Alerta>> fetchAlertasRecientes({int limite = 20}) async {
     try {
-      final res = await http.get(Uri.parse('$_baseUrl/api/alertas/recientes?limite=$limite')).timeout(_timeout);
+      final res = await http
+          .get(Uri.parse('$_baseUrl/api/alertas/recientes?limite=$limite'))
+          .timeout(_timeout);
       if (res.statusCode == 200) {
         final json = jsonDecode(res.body);
         if (json['success'] == true && json['data'] is List) {
-          return (json['data'] as List).map((item) => Alerta.fromJson(item)).toList();
+          return (json['data'] as List)
+              .map((item) => Alerta.fromJson(item))
+              .toList();
         }
       }
     } catch (e) {
@@ -101,7 +113,8 @@ class ApiService {
         id: 101,
         severidad: 'CRITICA',
         tipoAlerta: 'INTRUSION_ZONA_ROJA',
-        descripcion: 'Cruce no autorizado a mesa de Microbiología sin acreditar inducción',
+        descripcion:
+            'Cruce no autorizado a mesa de Microbiología sin acreditar inducción',
         camaraNombre: 'CAM_02_SUPERVISION',
         zonaNombre: 'Roja_Microbiologia',
         timestamp: DateTime.now().subtract(const Duration(minutes: 8)),
@@ -111,7 +124,8 @@ class ApiService {
         id: 102,
         severidad: 'ALTA',
         tipoAlerta: 'OCLUSION_ARUCO',
-        descripcion: 'Marcador ArUco ID 21 ocluido o removido por más de 3 segundos',
+        descripcion:
+            'Marcador ArUco ID 21 ocluido o removido por más de 3 segundos',
         camaraNombre: 'CAM_02_SUPERVISION',
         zonaNombre: 'Roja_Microbiologia',
         timestamp: DateTime.now().subtract(const Duration(minutes: 24)),
@@ -121,7 +135,8 @@ class ApiService {
         id: 103,
         severidad: 'MEDIA',
         tipoAlerta: 'DESPLAZAMIENTO_INSTRUMENTAL',
-        descripcion: 'Potenciómetro digital (ArUco ID 40) retirado de la mesa de suelos',
+        descripcion:
+            'Potenciómetro digital (ArUco ID 40) retirado de la mesa de suelos',
         camaraNombre: 'CAM_02_SUPERVISION',
         zonaNombre: 'Amarilla_Suelos',
         timestamp: DateTime.now().subtract(const Duration(hours: 2)),
@@ -132,7 +147,9 @@ class ApiService {
 
   Future<bool> resolverAlerta(int alertaId) async {
     try {
-      final res = await http.put(Uri.parse('$_baseUrl/api/alertas/$alertaId/resolver')).timeout(_timeout);
+      final res = await http
+          .put(Uri.parse('$_baseUrl/api/alertas/$alertaId/resolver'))
+          .timeout(_timeout);
       return res.statusCode == 200;
     } catch (e) {
       debugPrint('[ApiService] Error al resolver alerta: $e');
@@ -142,11 +159,14 @@ class ApiService {
 
   Future<bool> simularIntrusion({String nombre = 'Alumno Demostración'}) async {
     try {
-      final res = await http.post(
-        Uri.parse('$_baseUrl/api/alertas/simular'),
-        headers: {'Content-Type': 'application/json'},
-        body: jsonEncode({'nombre_usuario': nombre, 'cam_id': 'CAM_02_AREAS'}),
-      ).timeout(_timeout);
+      final res = await http
+          .post(
+            Uri.parse('$_baseUrl/api/alertas/simular'),
+            headers: {'Content-Type': 'application/json'},
+            body: jsonEncode(
+                {'nombre_usuario': nombre, 'cam_id': 'CAM_02_AREAS'}),
+          )
+          .timeout(_timeout);
       return res.statusCode == 200 || res.statusCode == 201;
     } catch (e) {
       debugPrint('[ApiService] Error al simular intrusión: $e');
@@ -157,7 +177,8 @@ class ApiService {
   // =========================================================================
   // 3. Insumos, Caducidades y Lotes
   // =========================================================================
-  Future<List<Insumo>> fetchInsumos({String? filtroCaducidad, String? tipo}) async {
+  Future<List<Insumo>> fetchInsumos(
+      {String? filtroCaducidad, String? tipo}) async {
     try {
       String url = '$_baseUrl/api/insumos?activos=true';
       if (filtroCaducidad != null && filtroCaducidad.isNotEmpty) {
@@ -171,7 +192,9 @@ class ApiService {
       if (res.statusCode == 200) {
         final json = jsonDecode(res.body);
         if (json['success'] == true && json['data'] is List) {
-          return (json['data'] as List).map((item) => Insumo.fromJson(item)).toList();
+          return (json['data'] as List)
+              .map((item) => Insumo.fromJson(item))
+              .toList();
         }
       }
     } catch (e) {
@@ -250,16 +273,18 @@ class ApiService {
     required String motivo,
   }) async {
     try {
-      final res = await http.post(
-        Uri.parse('$_baseUrl/api/insumos/movimiento'),
-        headers: {'Content-Type': 'application/json'},
-        body: jsonEncode({
-          'id_insumo': idInsumo,
-          'tipo_movimiento': tipoMovimiento,
-          'cantidad': cantidad,
-          'motivo': motivo,
-        }),
-      ).timeout(_timeout);
+      final res = await http
+          .post(
+            Uri.parse('$_baseUrl/api/insumos/movimiento'),
+            headers: {'Content-Type': 'application/json'},
+            body: jsonEncode({
+              'id_insumo': idInsumo,
+              'tipo_movimiento': tipoMovimiento,
+              'cantidad': cantidad,
+              'motivo': motivo,
+            }),
+          )
+          .timeout(_timeout);
 
       final json = jsonDecode(res.body);
       return {
@@ -281,11 +306,14 @@ class ApiService {
   // =========================================================================
   Future<List<Camara>> fetchCamaras() async {
     try {
-      final res = await http.get(Uri.parse('$_baseUrl/api/camaras')).timeout(_timeout);
+      final res =
+          await http.get(Uri.parse('$_baseUrl/api/camaras')).timeout(_timeout);
       if (res.statusCode == 200) {
         final json = jsonDecode(res.body);
         if (json['success'] == true && json['data'] is List) {
-          return (json['data'] as List).map((item) => Camara.fromJson(item)).toList();
+          return (json['data'] as List)
+              .map((item) => Camara.fromJson(item))
+              .toList();
         }
       }
     } catch (e) {
@@ -324,11 +352,13 @@ class ApiService {
 
   Future<bool> controlPTZ(int camaraId, String action) async {
     try {
-      final res = await http.post(
-        Uri.parse('$_baseUrl/api/camaras/$camaraId/control_ptz'),
-        headers: {'Content-Type': 'application/json'},
-        body: jsonEncode({'action': action}),
-      ).timeout(const Duration(seconds: 3));
+      final res = await http
+          .post(
+            Uri.parse('$_baseUrl/api/camaras/$camaraId/control_ptz'),
+            headers: {'Content-Type': 'application/json'},
+            body: jsonEncode({'action': action}),
+          )
+          .timeout(const Duration(seconds: 3));
       return res.statusCode == 200;
     } catch (e) {
       debugPrint('[ApiService] Error en controlPTZ: $e');
@@ -338,9 +368,11 @@ class ApiService {
 
   Future<bool> autoCentrarPTZ(int camaraId) async {
     try {
-      final res = await http.post(
-        Uri.parse('$_baseUrl/api/camaras/$camaraId/auto_centrar_ptz'),
-      ).timeout(const Duration(seconds: 6));
+      final res = await http
+          .post(
+            Uri.parse('$_baseUrl/api/camaras/$camaraId/auto_centrar_ptz'),
+          )
+          .timeout(const Duration(seconds: 6));
       return res.statusCode == 200;
     } catch (e) {
       debugPrint('[ApiService] Error en autoCentrarPTZ: $e');
@@ -353,11 +385,14 @@ class ApiService {
   // =========================================================================
   Future<List<Usuario>> fetchUsuarios() async {
     try {
-      final res = await http.get(Uri.parse('$_baseUrl/api/usuarios')).timeout(_timeout);
+      final res =
+          await http.get(Uri.parse('$_baseUrl/api/usuarios')).timeout(_timeout);
       if (res.statusCode == 200) {
         final json = jsonDecode(res.body);
         if (json['success'] == true && json['data'] is List) {
-          return (json['data'] as List).map((u) => Usuario.fromJson(u)).toList();
+          return (json['data'] as List)
+              .map((u) => Usuario.fromJson(u))
+              .toList();
         }
       }
     } catch (e) {
@@ -390,7 +425,8 @@ class ApiService {
 
   Future<List<Map<String, dynamic>>> fetchRoles() async {
     try {
-      final res = await http.get(Uri.parse('$_baseUrl/api/roles')).timeout(_timeout);
+      final res =
+          await http.get(Uri.parse('$_baseUrl/api/roles')).timeout(_timeout);
       if (res.statusCode == 200) {
         final json = jsonDecode(res.body);
         if (json['success'] == true && json['data'] is List) {
@@ -429,11 +465,13 @@ class ApiService {
         payload['foto_base64'] = fotoBase64;
       }
 
-      final res = await http.post(
-        Uri.parse('$_baseUrl/api/usuarios/registrar'),
-        headers: {'Content-Type': 'application/json'},
-        body: jsonEncode(payload),
-      ).timeout(const Duration(seconds: 12));
+      final res = await http
+          .post(
+            Uri.parse('$_baseUrl/api/usuarios/registrar'),
+            headers: {'Content-Type': 'application/json'},
+            body: jsonEncode(payload),
+          )
+          .timeout(const Duration(seconds: 12));
 
       final json = jsonDecode(res.body);
       return {
@@ -451,7 +489,9 @@ class ApiService {
 
   Future<bool> toggleUsuario(int usuarioId) async {
     try {
-      final res = await http.put(Uri.parse('$_baseUrl/api/usuarios/$usuarioId/toggle')).timeout(_timeout);
+      final res = await http
+          .put(Uri.parse('$_baseUrl/api/usuarios/$usuarioId/toggle'))
+          .timeout(_timeout);
       return res.statusCode == 200;
     } catch (_) {
       return false;

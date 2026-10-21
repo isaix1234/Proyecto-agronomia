@@ -26,7 +26,9 @@ class Camara {
       id: json['id'] is int ? json['id'] : int.tryParse('${json['id']}') ?? 0,
       nombre: (json['nombre'] ?? 'Cámara').toString(),
       ipCamara: (json['ip_camara'] ?? '127.0.0.1').toString(),
-      puerto: json['puerto'] is int ? json['puerto'] : int.tryParse('${json['puerto']}') ?? 554,
+      puerto: json['puerto'] is int
+          ? json['puerto']
+          : int.tryParse('${json['puerto']}') ?? 554,
       funcion: (json['funcion'] ?? 'SUPERVISION_LABORATORIO').toString(),
       ubicacionZona: (json['ubicacion_zona'] ?? 'Verde_Teoria').toString(),
       activa: json['activa'] != false,
