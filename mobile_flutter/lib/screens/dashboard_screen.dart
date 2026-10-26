@@ -13,8 +13,13 @@ import 'usuarios_screen.dart';
 /// HU2: Visualización de aforo en tiempo real, cámaras de monitoreo y accesos directos
 class DashboardScreen extends StatefulWidget {
   final Function(int tabIndex) onNavigate;
+  final bool esAlumno;
 
-  const DashboardScreen({super.key, required this.onNavigate});
+  const DashboardScreen({
+    super.key,
+    required this.onNavigate,
+    this.esAlumno = false,
+  });
 
   @override
   State<DashboardScreen> createState() => _DashboardScreenState();
@@ -496,30 +501,50 @@ class _DashboardScreenState extends State<DashboardScreen> {
             );
           }),
 
-          // Enlace directo al centro de control PTZ
-          InkWell(
-            onTap: () => widget.onNavigate(1), // Pestaña de Cámaras
-            borderRadius: BorderRadius.circular(8),
-            child: Padding(
+          // Enlace directo al centro de control PTZ (Solo Administrador / Docente)
+          if (!widget.esAlumno)
+            InkWell(
+              onTap: () => widget.onNavigate(1), // Pestaña de Cámaras
+              borderRadius: BorderRadius.circular(8),
+              child: Padding(
+                padding: const EdgeInsets.only(top: 8, bottom: 2),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Text(
+                      'Ver streaming en vivo y control PTZ',
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700,
+                        color: AppTheme.agroCyan,
+                      ),
+                    ),
+                    const SizedBox(width: 4),
+                    Icon(Icons.arrow_forward_rounded,
+                        size: 14, color: AppTheme.agroCyan),
+                  ],
+                ),
+              ),
+            )
+          else
+            Padding(
               padding: const EdgeInsets.only(top: 8, bottom: 2),
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
+                  const Icon(Icons.shield_rounded, size: 13, color: AppTheme.agroPrimary),
+                  const SizedBox(width: 6),
                   Text(
-                    'Ver streaming en vivo y control PTZ',
+                    'Supervisión perimetral activa por seguridad institucional',
                     style: TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w700,
-                      color: AppTheme.agroCyan,
+                      fontSize: 10,
+                      fontWeight: FontWeight.w600,
+                      color: AppTheme.agroPrimary.withOpacity(0.8),
                     ),
                   ),
-                  const SizedBox(width: 4),
-                  Icon(Icons.arrow_forward_rounded,
-                      size: 14, color: AppTheme.agroCyan),
                 ],
               ),
             ),
-          ),
         ],
       ),
     );
@@ -529,6 +554,58 @@ class _DashboardScreenState extends State<DashboardScreen> {
   // HU2 - CRITERIO 3: Desplegar accesos directos al módulo de insumos, alertas y usuarios
   // ===========================================================================
   Widget _buildAccesosDirectos() {
+    if (widget.esAlumno) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            'ACCESO PERSONAL DEL ALUMNO',
+            style: TextStyle(
+              fontSize: 11,
+              fontWeight: FontWeight.w700,
+              color: Color(0xFF64748B),
+              letterSpacing: 1.1,
+            ),
+          ),
+          const SizedBox(height: 10),
+          GlassCard(
+            onTap: () => widget.onNavigate(1), // Credencial / Mi Acceso
+            padding: const EdgeInsets.all(16),
+            child: Row(
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: AppTheme.agroCyan.withOpacity(0.15),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: const Icon(Icons.badge_rounded, color: AppTheme.agroCyan, size: 28),
+                ),
+                const SizedBox(width: 14),
+                const Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Mi Credencial Digital y Código ArUco',
+                        style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: Colors.white),
+                      ),
+                      SizedBox(height: 3),
+                      Text(
+                        'Código fiduciario para ingreso a torniquetes y validación de bioseguridad',
+                        style: TextStyle(fontSize: 11, color: Color(0xFF94A3B8)),
+                      ),
+                    ],
+                  ),
+                ),
+                const Icon(Icons.arrow_forward_ios_rounded, color: Colors.white38, size: 16),
+              ],
+            ),
+          ),
+        ],
+      );
+    }
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -913,7 +990,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   icon: Icons.badge_outlined,
                   color: AppTheme.agroPrimary,
                   subtitle: '${_resumen.accesosDenegados} denegados',
-                  onTap: () => widget.onNavigate(4), // Credencial
+                  onTap: () => widget.onNavigate(widget.esAlumno ? 1 : 4),
                 ),
                 const SizedBox(width: 12),
                 _buildKpiCard(
@@ -922,7 +999,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   icon: Icons.shield_outlined,
                   color: AppTheme.dangerRed,
                   subtitle: '${_resumen.alertasPendientes} activas',
-                  onTap: () => widget.onNavigate(3), // Alertas
+                  onTap: widget.esAlumno ? null : () => widget.onNavigate(3),
                 ),
               ],
             ),
@@ -935,7 +1012,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   icon: Icons.science_outlined,
                   color: AppTheme.warningAmber,
                   subtitle: 'Bloqueados para uso',
-                  onTap: () => widget.onNavigate(2), // Insumos
+                  onTap: widget.esAlumno ? null : () => widget.onNavigate(2),
                 ),
                 const SizedBox(width: 12),
                 _buildKpiCard(
@@ -944,7 +1021,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   icon: Icons.qr_code_scanner_rounded,
                   color: AppTheme.agroCyan,
                   subtitle: 'Supervisión en vivo',
-                  onTap: () => widget.onNavigate(1), // Cámaras
+                  onTap: widget.esAlumno ? null : () => widget.onNavigate(1),
                 ),
               ],
             ),

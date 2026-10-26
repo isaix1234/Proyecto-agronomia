@@ -15,14 +15,17 @@ class ApiService {
   ApiService._internal();
 
   /// Dirección base del backend Flask
-  /// Default: localhost en Windows / Web / macOS; 10.0.2.2 en emulador Android.
+  /// Default: localhost en Windows / Web / macOS; 192.168.0.52 en Android.
   String _baseUrl = kIsWeb
       ? 'http://localhost:5000'
       : (defaultTargetPlatform == TargetPlatform.android
-          ? 'http://192.168.43.175:5000'
+          ? 'http://192.168.0.52:5000'
           : 'http://localhost:5000');
 
   String get baseUrl => _baseUrl;
+
+  Usuario? _usuarioSesion;
+  Usuario? get usuarioSesion => _usuarioSesion;
 
   void setBaseUrl(String newUrl) {
     var trimmed = newUrl.trim();
@@ -34,6 +37,66 @@ class ApiService {
 
   /// Timeout estándar para peticiones en red local
   final Duration _timeout = const Duration(seconds: 4);
+
+  // =========================================================================
+  // 0. Autenticación y Control de Sesión Institucional
+  // =========================================================================
+  Future<Map<String, dynamic>> login(String identificador, [String password = '']) async {
+    try {
+      final res = await http
+          .post(
+            Uri.parse('$_baseUrl/api/auth/login'),
+            headers: {'Content-Type': 'application/json'},
+            body: jsonEncode({
+              'identificador': identificador.trim(),
+              'password': password.trim(),
+            }),
+          )
+          .timeout(const Duration(seconds: 6));
+
+      final json = jsonDecode(res.body);
+      if (res.statusCode == 200 && json['success'] == true && json['data'] != null) {
+        final u = Usuario.fromJson(Map<String, dynamic>.from(json['data']));
+        _usuarioSesion = u;
+        return {
+          'success': true,
+          'message': json['message'] ?? 'Bienvenido',
+          'usuario': u,
+        };
+      } else {
+        return {
+          'success': false,
+          'error': json['error'] ?? 'Credenciales no válidas',
+        };
+      }
+    } catch (e) {
+      debugPrint('[ApiService] Fallo de red en login, verificando usuarios de respaldo: $e');
+      final idLower = identificador.trim().toLowerCase();
+      final todos = await fetchUsuarios();
+      final match = todos.where((u) =>
+          u.matricula.toLowerCase() == idLower ||
+          u.correo.toLowerCase() == idLower ||
+          u.nombreCompleto.toLowerCase().contains(idLower)).firstOrNull;
+
+      if (match != null) {
+        _usuarioSesion = match;
+        return {
+          'success': true,
+          'message': 'Ingreso local (${match.rolEtiqueta})',
+          'usuario': match,
+        };
+      }
+
+      return {
+        'success': false,
+        'error': 'No se pudo conectar al servidor ($baseUrl). Verifique su conexión Wi-Fi o sus credenciales.',
+      };
+    }
+  }
+
+  void cerrarSesion() {
+    _usuarioSesion = null;
+  }
 
   // =========================================================================
   // 1. Resumen Ejecutivo y KPIs

@@ -15,6 +15,7 @@ from flask import Blueprint, request, jsonify, Response, current_app
 from werkzeug.utils import secure_filename
 import cv2
 import numpy as np
+from sqlalchemy import func, or_
 
 from backend.database import get_db_context
 from backend.models.oltp_models import Rol, Usuario, Camara, BitacoraAcceso, Zona, AlertaSeguridad, Insumo, MovimientoInsumo
@@ -597,8 +598,76 @@ def delete_camara(camara_id: int):
 
 
 # =============================================================================
-# 2. ENDPOINTS DE BIOMETRÍA Y USUARIOS
+# 2. ENDPOINTS DE AUTENTICACIÓN, BIOMETRÍA Y USUARIOS
 # =============================================================================
+
+@api_bp.route("/auth/login", methods=["POST"])
+def auth_login():
+    """
+    Autenticación institucional de personal, docentes y alumnos de Agronomía.
+    Permite ingreso mediante matrícula institucional o correo electrónico.
+    Distingue el nivel de acceso (acceso total para Docente/Admin vs. acceso a laboratorio y credencial para Alumno).
+    """
+    body = request.get_json(silent=True) or request.form.to_dict() or {}
+    identificador = (body.get("identificador") or body.get("matricula") or body.get("correo") or "").strip()
+    password = (body.get("password") or "").strip()
+
+    if not identificador:
+        return jsonify({
+            "success": False,
+            "error": "Debe proporcionar una matrícula o correo electrónico institucional."
+        }), 400
+
+    with get_db_context() as session:
+        usuario = session.query(Usuario).filter(
+            or_(
+                func.lower(Usuario.matricula) == identificador.lower(),
+                func.lower(Usuario.correo) == identificador.lower()
+            )
+        ).first()
+
+        if not usuario:
+            return jsonify({
+                "success": False,
+                "error": f"Credenciales no válidas. No se encontró el usuario '{identificador}'."
+            }), 404
+
+        if not usuario.activo:
+            return jsonify({
+                "success": False,
+                "error": "La cuenta del usuario se encuentra inactiva o suspendida en el sistema."
+            }), 403
+
+        rol_nombre = usuario.rol.nombre if usuario.rol else "Alumno Agronomía"
+        rol_lower = rol_nombre.lower()
+        es_alumno = (usuario.id_rol == 3 or "alumno" in rol_lower)
+        es_docente = (usuario.id_rol == 2 or "docente" in rol_lower)
+        es_admin = (usuario.id_rol == 1 or "admin" in rol_lower or "developer" in rol_lower)
+        tiene_acceso_total = not es_alumno
+
+        user_data = usuario.to_dict()
+        user_data["es_alumno"] = es_alumno
+        user_data["es_docente"] = es_docente
+        user_data["es_admin"] = es_admin
+        user_data["tiene_acceso_total"] = tiene_acceso_total
+
+        # Registrar ingreso exitoso en bitácora de auditoría
+        try:
+            registrar_evento_bitacora(
+                user_id=usuario.id,
+                cam_id=1,
+                tipo=f"LOGIN_APP_{'ALUMNO' if es_alumno else 'ADMIN'}",
+                confianza=1.0
+            )
+        except Exception as e:
+            print(f"[!] Error registrando bitácora de login: {e}")
+
+        return jsonify({
+            "success": True,
+            "message": f"Acceso concedido. Bienvenido {usuario.nombre_completo}",
+            "data": user_data
+        }), 200
+
 
 @api_bp.route("/usuarios", methods=["GET"])
 def get_usuarios():

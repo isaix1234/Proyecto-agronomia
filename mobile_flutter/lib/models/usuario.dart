@@ -32,7 +32,27 @@ class Usuario {
       rolNombre: (json['rol_nombre'] ?? json['rol'] ?? 'Alumno').toString(),
       activo: json['activo'] != false,
       fotoUrl: json['foto_referencia_url']?.toString(),
-      tieneBiometria: json['tiene_vector_facial'] == true || json['vector_facial'] != null,
+      tieneBiometria: json['tiene_vector_facial'] == true || json['vector_facial'] != null || json['tiene_biometria'] == true,
     );
+  }
+
+  /// Retorna true si el usuario es alumno de agronomía
+  bool get esAlumno => (idRol == 3) || rolNombre.toLowerCase().contains('alumno');
+
+  /// Retorna true si el usuario es docente
+  bool get esDocente => (idRol == 2) || rolNombre.toLowerCase().contains('docente');
+
+  /// Retorna true si el usuario es administrador
+  bool get esAdmin => (idRol == 1) || rolNombre.toLowerCase().contains('admin');
+
+  /// Retorna true si tiene privilegios para acceder a toda la plataforma (Admin, Docente, Laboratorista)
+  bool get tieneAccesoTotal => !esAlumno;
+
+  /// Retorna la etiqueta legible del rol
+  String get rolEtiqueta {
+    if (esAdmin) return 'Administrador';
+    if (esDocente) return 'Docente';
+    if (esAlumno) return 'Alumno Agronomía';
+    return rolNombre.isNotEmpty ? rolNombre : 'Personal';
   }
 }

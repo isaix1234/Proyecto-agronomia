@@ -7,7 +7,14 @@ import 'usuarios_screen.dart';
 
 /// Credencial Digital del Alumno / Laboratorista con código fiduciario ArUco y validación de bioseguridad (HU1)
 class CredencialScreen extends StatefulWidget {
-  const CredencialScreen({super.key});
+  final Usuario? usuarioInicial;
+  final bool modoSoloLectura;
+
+  const CredencialScreen({
+    super.key,
+    this.usuarioInicial,
+    this.modoSoloLectura = false,
+  });
 
   @override
   State<CredencialScreen> createState() => _CredencialScreenState();
@@ -21,18 +28,20 @@ class _CredencialScreenState extends State<CredencialScreen> {
   @override
   void initState() {
     super.initState();
-    // Titular por defecto: Russell Méndez Lugo (Lead Developer E9)
-    _usuarioActual = Usuario(
-      id: 2,
-      matricula: 'E9-RUSSELL-2026',
-      nombreCompleto: 'Russell Méndez Lugo',
-      correo: 'russell@it-tizimin.edu.mx',
-      idRol: 1,
-      rolNombre: 'Lead Developer / Alumno Agronomía',
-      activo: true,
-      tieneBiometria: true,
-    );
-    _cargarUsuariosBackend();
+    _usuarioActual = widget.usuarioInicial ??
+        Usuario(
+          id: 2,
+          matricula: 'E9-RUSSELL-2026',
+          nombreCompleto: 'Russell Méndez Lugo',
+          correo: 'russell@it-tizimin.edu.mx',
+          idRol: 1,
+          rolNombre: 'Lead Developer / Alumno Agronomía',
+          activo: true,
+          tieneBiometria: true,
+        );
+    if (!widget.modoSoloLectura) {
+      _cargarUsuariosBackend();
+    }
   }
 
   Future<void> _cargarUsuariosBackend() async {
@@ -512,83 +521,84 @@ class _CredencialScreenState extends State<CredencialScreen> {
               ],
             ),
           ),
-          const SizedBox(height: 16),
-
-          // Botón Cambiar Titular / Login Rápido (HU1)
-          GlassCard(
-            onTap: _mostrarSelectorUsuario,
-            child: Row(
-              children: [
-                Container(
-                  padding: const EdgeInsets.all(10),
-                  decoration: BoxDecoration(
-                    color: AppTheme.agroCyan.withOpacity(0.15),
-                    borderRadius: BorderRadius.circular(10),
+          if (!widget.modoSoloLectura) ...[
+            const SizedBox(height: 16),
+            // Botón Cambiar Titular / Login Rápido (HU1)
+            GlassCard(
+              onTap: _mostrarSelectorUsuario,
+              child: Row(
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: AppTheme.agroCyan.withOpacity(0.15),
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: const Icon(Icons.badge_rounded, color: AppTheme.agroCyan, size: 22),
                   ),
-                  child: const Icon(Icons.badge_rounded, color: AppTheme.agroCyan, size: 22),
-                ),
-                const SizedBox(width: 14),
-                const Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Seleccionar Titular / Credencial Activa',
-                        style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: Colors.white),
-                      ),
-                      SizedBox(height: 2),
-                      Text(
-                        'Cambia entre alumnos, docentes y laboratoristas autorizados',
-                        style: TextStyle(fontSize: 11, color: Color(0xFF94A3B8)),
-                      ),
-                    ],
+                  const SizedBox(width: 14),
+                  const Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Seleccionar Titular / Credencial Activa',
+                          style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: Colors.white),
+                        ),
+                        SizedBox(height: 2),
+                        Text(
+                          'Cambia entre alumnos, docentes y laboratoristas autorizados',
+                          style: TextStyle(fontSize: 11, color: Color(0xFF94A3B8)),
+                        ),
+                      ],
+                    ),
                   ),
-                ),
-                const Icon(Icons.swap_horiz_rounded, size: 20, color: Colors.white60),
-              ],
+                  const Icon(Icons.swap_horiz_rounded, size: 20, color: Colors.white60),
+                ],
+              ),
             ),
-          ),
-          const SizedBox(height: 12),
+            const SizedBox(height: 12),
 
-          // Acceso a Gestión de Personal y Enrolamiento
-          GlassCard(
-            onTap: () {
-              Navigator.push(
-                context,
-                MaterialPageRoute(builder: (_) => const UsuariosScreen()),
-              );
-            },
-            child: Row(
-              children: [
-                Container(
-                  padding: const EdgeInsets.all(10),
-                  decoration: BoxDecoration(
-                    color: AppTheme.agroPrimary.withOpacity(0.15),
-                    borderRadius: BorderRadius.circular(10),
+            // Acceso a Gestión de Personal y Enrolamiento
+            GlassCard(
+              onTap: () {
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (_) => const UsuariosScreen()),
+                );
+              },
+              child: Row(
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: AppTheme.agroPrimary.withOpacity(0.15),
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: const Icon(Icons.people_alt_rounded, color: AppTheme.agroPrimary, size: 22),
                   ),
-                  child: const Icon(Icons.people_alt_rounded, color: AppTheme.agroPrimary, size: 22),
-                ),
-                const SizedBox(width: 14),
-                const Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Directorio y Registro de Personal',
-                        style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: Colors.white),
-                      ),
-                      SizedBox(height: 2),
-                      Text(
-                        'Alta de nuevos usuarios y enrolamiento con Cámara 1',
-                        style: TextStyle(fontSize: 11, color: Color(0xFF94A3B8)),
-                      ),
-                    ],
+                  const SizedBox(width: 14),
+                  const Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Directorio y Registro de Personal',
+                          style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: Colors.white),
+                        ),
+                        SizedBox(height: 2),
+                        Text(
+                          'Alta de nuevos usuarios y enrolamiento con Cámara 1',
+                          style: TextStyle(fontSize: 11, color: Color(0xFF94A3B8)),
+                        ),
+                      ],
+                    ),
                   ),
-                ),
-                const Icon(Icons.chevron_right_rounded, size: 20, color: Colors.white60),
-              ],
+                  const Icon(Icons.chevron_right_rounded, size: 20, color: Colors.white60),
+                ],
+              ),
             ),
-          ),
+          ],
           const SizedBox(height: 12),
 
           // Configuración de Servidor
