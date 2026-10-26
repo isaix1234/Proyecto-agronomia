@@ -102,7 +102,7 @@ def sincronizar_dimensiones():
                 u.matricula,
                 u.nombre_completo,
                 u.correo,
-                COALESCE(r.nombre, u.rol, 'Sin Rol') AS rol,
+                COALESCE(r.nombre, 'Sin Rol') AS rol,
                 u.semestre_cursado,
                 COALESCE(u.estado_acreditacion, 'Pendiente') AS estado_acreditacion,
                 u.activo
