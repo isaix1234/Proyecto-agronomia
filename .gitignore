@@ -21,6 +21,7 @@ env/
 *.log
 sample_stream_*.jpg
 backend/static/uploads/user_*_*.jpg
+backend/static/capturas/
 snapshot_cam_*.jpg
 test_Cam_*.jpg
 test_encuadre.jpg
