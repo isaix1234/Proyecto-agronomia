@@ -30,3 +30,5 @@ aruco_test_output.jpg
 # Modelos binarios grandes si se desea (opcional, pero mantenemos referencia)
 # *.onnx
 
+# Carpeta anidada accidental
+Proyecto-agronomia/

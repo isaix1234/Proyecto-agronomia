@@ -16,6 +16,7 @@ Genera imágenes fiduciarias de alta precisión para:
 """
 
 import io
+from typing import Optional
 from datetime import datetime
 from typing import Optional
 from flask import Blueprint, Response, render_template, request, jsonify, send_file
