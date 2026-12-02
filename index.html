@@ -1,0 +1,2011 @@
+<!DOCTYPE html>
+<html lang="es">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description"
+    content="AgroVision E9 — Plataforma integral para el control biométrico de acceso, bioseguridad perimetral ArUco, trazabilidad de insumos y analítica multidimensional en laboratorios de agronomía.">
+  <meta name="theme-color" content="#0f172a">
+  <title>AgroVision E9 — Bioseguridad Inteligente y Visión Artificial en Agronomía</title>
+
+  <!-- Librería QRCode.js por CDN -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"
+    integrity="sha512-CNgIRecGo7nphbeZ04Sc13ka07paqdeTu0WR1IM4kNcpmBAUSHSQX0FslNhTDadL4O5SAGapGt4FodqL8My0mA=="
+    crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+
+  <style>
+    :root {
+      --bg: #0f172a;
+      --bg-deep: #090d16;
+      --surface: rgba(17, 24, 39, 0.78);
+      --surface-solid: #111827;
+      --surface-elevated: rgba(30, 41, 59, 0.72);
+      --border: rgba(16, 185, 129, 0.25);
+      --border-subtle: rgba(148, 163, 184, 0.14);
+      --primary: #10b981;
+      --primary-dark: #065f46;
+      --primary-light: #6ee7b7;
+      --cyan: #06b6d4;
+      --amber: #f59e0b;
+      --red: #ef4444;
+      --text: #f8fafc;
+      --text-secondary: #cbd5e1;
+      --text-muted: #94a3b8;
+      --radius-lg: 20px;
+      --radius-md: 14px;
+      --radius-sm: 10px;
+      --shadow-glow: 0 0 40px rgba(16, 185, 129, 0.14);
+      --shadow-card: 0 20px 45px rgba(2, 6, 23, 0.55);
+      --container: 1180px;
+    }
+
+    *,
+    *::before,
+    *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html {
+      scroll-behavior: smooth;
+      background: var(--bg-deep);
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      background:
+        radial-gradient(circle at 12% 10%, rgba(16, 185, 129, 0.13), transparent 36%),
+        radial-gradient(circle at 88% 18%, rgba(6, 182, 212, 0.11), transparent 34%),
+        radial-gradient(circle at 50% 85%, rgba(16, 185, 129, 0.08), transparent 40%),
+        var(--bg);
+      color: var(--text);
+      line-height: 1.6;
+      overflow-x: hidden;
+      min-height: 100vh;
+    }
+
+    /* Sutil patrón tecnológico de cuadrícula */
+    body::before {
+      content: "";
+      position: fixed;
+      inset: 0;
+      background-image:
+        linear-gradient(rgba(148, 163, 184, 0.035) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(148, 163, 184, 0.035) 1px, transparent 1px);
+      background-size: 42px 42px;
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    .container {
+      width: 100%;
+      max-width: var(--container);
+      margin: 0 auto;
+      padding: 0 20px;
+      position: relative;
+      z-index: 1;
+    }
+
+    /* ================= NAVBAR ================= */
+    .navbar {
+      position: sticky;
+      top: 0;
+      z-index: 1000;
+      background: rgba(9, 13, 22, 0.82);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border-bottom: 1px solid var(--border-subtle);
+    }
+
+    .nav-inner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      min-height: 68px;
+      gap: 16px;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      text-decoration: none;
+      color: var(--text);
+      flex-shrink: 0;
+    }
+
+    .brand-icon {
+      width: 40px;
+      height: 40px;
+      border-radius: 11px;
+      background: linear-gradient(135deg, var(--primary), var(--cyan));
+      display: grid;
+      place-items: center;
+      font-size: 20px;
+      box-shadow: 0 0 20px rgba(16, 185, 129, 0.35);
+    }
+
+    .brand-text strong {
+      display: block;
+      font-size: 16px;
+      letter-spacing: 0.4px;
+      line-height: 1.15;
+    }
+
+    .brand-text span {
+      display: block;
+      font-size: 11px;
+      color: var(--text-muted);
+    }
+
+    .nav-links {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      list-style: none;
+    }
+
+    .nav-links a {
+      color: var(--text-secondary);
+      text-decoration: none;
+      font-size: 13.5px;
+      font-weight: 600;
+      padding: 8px 12px;
+      border-radius: 8px;
+      transition: color 0.2s, background 0.2s;
+    }
+
+    .nav-links a:hover {
+      color: var(--primary-light);
+      background: rgba(16, 185, 129, 0.1);
+    }
+
+    .nav-actions {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .menu-toggle {
+      display: none;
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid var(--border-subtle);
+      color: var(--text);
+      width: 40px;
+      height: 40px;
+      border-radius: 10px;
+      font-size: 20px;
+      cursor: pointer;
+      align-items: center;
+      justify-content: center;
+    }
+
+    /* ================= BUTTONS & BADGES ================= */
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      padding: 11px 18px;
+      border-radius: 10px;
+      font-size: 14px;
+      font-weight: 700;
+      text-decoration: none;
+      border: 1px solid transparent;
+      cursor: pointer;
+      transition: transform 0.18s ease, background 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+      font-family: inherit;
+      white-space: nowrap;
+    }
+
+    .btn:active {
+      transform: translateY(1px);
+    }
+
+    .btn-primary {
+      background: linear-gradient(135deg, var(--primary), #059669);
+      color: #032219;
+      box-shadow: 0 8px 24px rgba(16, 185, 129, 0.28);
+    }
+
+    .btn-primary:hover {
+      background: linear-gradient(135deg, #34d399, var(--primary));
+      transform: translateY(-2px);
+      box-shadow: 0 12px 28px rgba(16, 185, 129, 0.38);
+    }
+
+    .btn-outline {
+      background: rgba(15, 23, 42, 0.65);
+      border-color: var(--border);
+      color: var(--text);
+    }
+
+    .btn-outline:hover {
+      background: rgba(16, 185, 129, 0.14);
+      border-color: var(--primary);
+      color: var(--primary-light);
+    }
+
+    .btn-cyan {
+      background: rgba(6, 182, 212, 0.14);
+      border-color: rgba(6, 182, 212, 0.45);
+      color: #67e8f9;
+    }
+
+    .btn-cyan:hover {
+      background: rgba(6, 182, 212, 0.25);
+      border-color: var(--cyan);
+    }
+
+    .btn-sm {
+      padding: 8px 14px;
+      font-size: 13px;
+    }
+
+    .section-tag {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 5px 13px;
+      border-radius: 999px;
+      background: rgba(16, 185, 129, 0.12);
+      border: 1px solid rgba(16, 185, 129, 0.35);
+      color: var(--primary-light);
+      font-size: 12px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.9px;
+      margin-bottom: 14px;
+    }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 700;
+    }
+
+    .pill-green {
+      background: rgba(16, 185, 129, 0.16);
+      color: #6ee7b7;
+      border: 1px solid rgba(16, 185, 129, 0.45);
+    }
+
+    .pill-cyan {
+      background: rgba(6, 182, 212, 0.16);
+      color: #67e8f9;
+      border: 1px solid rgba(6, 182, 212, 0.45);
+    }
+
+    .pill-amber {
+      background: rgba(245, 158, 11, 0.16);
+      color: #fcd34d;
+      border: 1px solid rgba(245, 158, 11, 0.45);
+    }
+
+    .pill-red {
+      background: rgba(239, 68, 68, 0.16);
+      color: #fca5a5;
+      border: 1px solid rgba(239, 68, 68, 0.45);
+    }
+
+    /* ================= SECTIONS ================= */
+    section {
+      padding: 78px 0;
+      position: relative;
+      z-index: 1;
+    }
+
+    .section-header {
+      max-width: 740px;
+      margin-bottom: 42px;
+    }
+
+    .section-header.center {
+      margin-left: auto;
+      margin-right: auto;
+      text-align: center;
+    }
+
+    .section-title {
+      font-size: clamp(26px, 4vw, 38px);
+      font-weight: 800;
+      letter-spacing: -0.5px;
+      line-height: 1.18;
+      margin-bottom: 12px;
+    }
+
+    .section-subtitle {
+      color: var(--text-muted);
+      font-size: clamp(15px, 2vw, 17px);
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-lg);
+      padding: 24px;
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      box-shadow: var(--shadow-card);
+      transition: transform 0.22s ease, border-color 0.22s ease;
+    }
+
+    .card:hover {
+      border-color: rgba(16, 185, 129, 0.4);
+    }
+
+    /* ================= HERO ================= */
+    .hero {
+      padding: 64px 0 72px;
+    }
+
+    .hero-grid {
+      display: grid;
+      grid-template-columns: 1.15fr 0.85fr;
+      gap: 44px;
+      align-items: center;
+    }
+
+    .hero-title {
+      font-size: clamp(32px, 5vw, 54px);
+      font-weight: 900;
+      line-height: 1.08;
+      letter-spacing: -1px;
+      margin-bottom: 18px;
+    }
+
+    .gradient-text {
+      background: linear-gradient(120deg, #ffffff 10%, var(--primary-light) 55%, var(--cyan) 100%);
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+    }
+
+    .hero-desc {
+      font-size: 16.5px;
+      color: var(--text-secondary);
+      margin-bottom: 26px;
+      max-width: 600px;
+    }
+
+    .hero-cta {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin-bottom: 28px;
+    }
+
+    .hero-metrics {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 12px;
+    }
+
+    .metric-box {
+      background: rgba(15, 23, 42, 0.72);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-md);
+      padding: 14px 16px;
+    }
+
+    .metric-box strong {
+      display: block;
+      font-size: 20px;
+      color: var(--primary-light);
+      font-weight: 800;
+    }
+
+    .metric-box span {
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+
+    /* Hero Visual Telemetry Card */
+    .hero-panel {
+      background: linear-gradient(180deg, rgba(17, 24, 39, 0.92), rgba(9, 13, 22, 0.95));
+      border: 1px solid var(--border);
+      border-radius: 24px;
+      padding: 22px;
+      box-shadow: var(--shadow-card), var(--shadow-glow);
+    }
+
+    .panel-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding-bottom: 14px;
+      margin-bottom: 16px;
+      border-bottom: 1px solid var(--border-subtle);
+    }
+
+    .live-dot {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--primary-light);
+    }
+
+    .live-dot::before {
+      content: "";
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: var(--primary);
+      box-shadow: 0 0 10px var(--primary);
+      animation: pulse 1.8s infinite;
+    }
+
+    @keyframes pulse {
+      0%, 100% {
+        opacity: 1;
+        transform: scale(1);
+      }
+      50% {
+        opacity: 0.45;
+        transform: scale(1.25);
+      }
+    }
+
+    .zone-strip {
+      display: grid;
+      gap: 10px;
+      margin-bottom: 16px;
+    }
+
+    .zone-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 11px 14px;
+      border-radius: 12px;
+      background: rgba(15, 23, 42, 0.85);
+      border: 1px solid var(--border-subtle);
+      font-size: 13px;
+    }
+
+    .zone-name {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 700;
+    }
+
+    .zone-dot {
+      width: 11px;
+      height: 11px;
+      border-radius: 50%;
+      flex-shrink: 0;
+    }
+
+    .pipeline-mini {
+      background: rgba(2, 6, 23, 0.65);
+      border: 1px solid rgba(6, 182, 212, 0.25);
+      border-radius: 12px;
+      padding: 14px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 12px;
+      color: #a7f3d0;
+      line-height: 1.7;
+    }
+
+    /* ================= PROBLEM VS SOLUTION ================= */
+    .grid-2 {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 24px;
+    }
+
+    .grid-3 {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 20px;
+    }
+
+    .grid-4 {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 18px;
+    }
+
+    .problem-card {
+      border-left: 4px solid var(--red);
+    }
+
+    .problem-card.amber {
+      border-left-color: var(--amber);
+    }
+
+    .problem-card.cyan {
+      border-left-color: var(--cyan);
+    }
+
+    .problem-card.green {
+      border-left-color: var(--primary);
+    }
+
+    .problem-card h3 {
+      font-size: 17px;
+      margin-bottom: 8px;
+      color: #fff;
+    }
+
+    .problem-card p {
+      font-size: 14px;
+      color: var(--text-secondary);
+    }
+
+    .compare-box {
+      padding: 26px;
+      border-radius: var(--radius-lg);
+      border: 1px solid var(--border-subtle);
+    }
+
+    .compare-before {
+      background: linear-gradient(180deg, rgba(239, 68, 68, 0.08), rgba(15, 23, 42, 0.88));
+      border-color: rgba(239, 68, 68, 0.35);
+    }
+
+    .compare-after {
+      background: linear-gradient(180deg, rgba(16, 185, 129, 0.1), rgba(15, 23, 42, 0.88));
+      border-color: rgba(16, 185, 129, 0.45);
+    }
+
+    .compare-box h3 {
+      font-size: 18px;
+      margin-bottom: 14px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .check-list {
+      list-style: none;
+      display: grid;
+      gap: 11px;
+      font-size: 14px;
+      color: var(--text-secondary);
+    }
+
+    .check-list li {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+    }
+
+    /* ================= ARCHITECTURE TABS ================= */
+    .tabs-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-bottom: 24px;
+    }
+
+    .tab-btn {
+      background: rgba(15, 23, 42, 0.78);
+      border: 1px solid var(--border-subtle);
+      color: var(--text-secondary);
+      padding: 11px 18px;
+      border-radius: 12px;
+      font-size: 14px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: all 0.2s ease;
+      font-family: inherit;
+    }
+
+    .tab-btn:hover {
+      border-color: var(--primary);
+      color: var(--text);
+    }
+
+    .tab-btn.active {
+      background: rgba(16, 185, 129, 0.18);
+      border-color: var(--primary);
+      color: var(--primary-light);
+      box-shadow: 0 0 20px rgba(16, 185, 129, 0.18);
+    }
+
+    .tab-panel {
+      display: none;
+      animation: fadeUp 0.28s ease;
+    }
+
+    .tab-panel.active {
+      display: block;
+    }
+
+    @keyframes fadeUp {
+      from {
+        opacity: 0;
+        transform: translateY(8px);
+      }
+      to {
+        opacity: 1;
+        transform: translateY(0);
+      }
+    }
+
+    .arch-flow {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 14px;
+      margin-top: 26px;
+    }
+
+    .flow-node {
+      background: rgba(9, 13, 22, 0.85);
+      border: 1px solid var(--border-subtle);
+      border-radius: 14px;
+      padding: 18px;
+      position: relative;
+    }
+
+    .flow-step {
+      font-family: ui-monospace, monospace;
+      font-size: 11px;
+      color: var(--cyan);
+      font-weight: 700;
+      margin-bottom: 6px;
+    }
+
+    .flow-node h4 {
+      font-size: 15px;
+      margin-bottom: 6px;
+      color: #fff;
+    }
+
+    .flow-node p {
+      font-size: 12.5px;
+      color: var(--text-muted);
+    }
+
+    .tech-badges {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 14px;
+    }
+
+    .tech-chip {
+      font-size: 12px;
+      font-weight: 600;
+      padding: 5px 10px;
+      border-radius: 8px;
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      color: var(--text-secondary);
+    }
+
+    /* ================= INTERACTIVE MOBILE SHOWCASE ================= */
+    .showcase-grid {
+      display: grid;
+      grid-template-columns: 1.05fr 0.95fr;
+      gap: 36px;
+      align-items: center;
+    }
+
+    .module-selector {
+      display: grid;
+      gap: 10px;
+    }
+
+    .module-btn {
+      width: 100%;
+      text-align: left;
+      background: rgba(15, 23, 42, 0.72);
+      border: 1px solid var(--border-subtle);
+      border-radius: 14px;
+      padding: 15px 18px;
+      color: var(--text);
+      cursor: pointer;
+      transition: all 0.2s ease;
+      font-family: inherit;
+      display: flex;
+      align-items: flex-start;
+      gap: 14px;
+    }
+
+    .module-btn:hover {
+      border-color: rgba(16, 185, 129, 0.5);
+      transform: translateX(3px);
+    }
+
+    .module-btn.active {
+      background: rgba(16, 185, 129, 0.12);
+      border-color: var(--primary);
+      box-shadow: 0 0 24px rgba(16, 185, 129, 0.15);
+    }
+
+    .module-icon {
+      width: 38px;
+      height: 38px;
+      border-radius: 10px;
+      background: rgba(16, 185, 129, 0.15);
+      border: 1px solid rgba(16, 185, 129, 0.35);
+      display: grid;
+      place-items: center;
+      font-size: 18px;
+      flex-shrink: 0;
+    }
+
+    .module-btn h4 {
+      font-size: 15px;
+      margin-bottom: 3px;
+      color: #fff;
+    }
+
+    .module-btn p {
+      font-size: 13px;
+      color: var(--text-muted);
+    }
+
+    /* Phone Mockup */
+    .phone-wrap {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .phone-mockup {
+      width: 100%;
+      max-width: 310px;
+      height: 560px;
+      background: #030712;
+      border: 10px solid #1e293b;
+      border-radius: 38px;
+      box-shadow: 0 24px 55px rgba(0, 0, 0, 0.75), 0 0 32px rgba(16, 185, 129, 0.18);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    .phone-notch {
+      width: 124px;
+      height: 18px;
+      background: #1e293b;
+      margin: 0 auto;
+      border-radius: 0 0 12px 12px;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+    }
+
+    .phone-lens {
+      width: 7px;
+      height: 7px;
+      background: #0f172a;
+      border-radius: 50%;
+    }
+
+    .phone-screen {
+      flex: 1;
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      overflow-y: auto;
+      font-size: 12px;
+    }
+
+    .phone-appbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+      padding-bottom: 8px;
+    }
+
+    .mock-card {
+      background: rgba(15, 23, 42, 0.9);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      border-radius: 10px;
+      padding: 10px;
+    }
+
+    .phone-navbar {
+      height: 44px;
+      background: #0b1120;
+      border-top: 1px solid rgba(255, 255, 255, 0.1);
+      display: flex;
+      justify-content: space-around;
+      align-items: center;
+      font-size: 10px;
+      color: var(--text-muted);
+    }
+
+    .phone-nav-item {
+      cursor: pointer;
+      padding: 4px 6px;
+      border-radius: 6px;
+    }
+
+    .phone-nav-item.active {
+      color: var(--primary-light);
+      font-weight: 700;
+    }
+
+    /* ================= FEATURES SUMMARY & SEMAPHORE ================= */
+    .feature-card-icon {
+      width: 44px;
+      height: 44px;
+      border-radius: 12px;
+      background: rgba(16, 185, 129, 0.14);
+      border: 1px solid rgba(16, 185, 129, 0.35);
+      display: grid;
+      place-items: center;
+      font-size: 21px;
+      margin-bottom: 14px;
+    }
+
+    .feature-card h3 {
+      font-size: 16.5px;
+      margin-bottom: 8px;
+    }
+
+    .feature-card p {
+      font-size: 13.5px;
+      color: var(--text-muted);
+    }
+
+    .team-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 16px;
+      margin-top: 28px;
+    }
+
+    .team-card {
+      text-align: center;
+      padding: 20px 16px;
+    }
+
+    .avatar {
+      width: 52px;
+      height: 52px;
+      border-radius: 16px;
+      margin: 0 auto 12px;
+      display: grid;
+      place-items: center;
+      font-weight: 800;
+      font-size: 18px;
+      color: #042f2e;
+      background: linear-gradient(135deg, var(--primary-light), var(--cyan));
+    }
+
+    .team-card h4 {
+      font-size: 15px;
+      margin-bottom: 4px;
+    }
+
+    .team-card span {
+      display: block;
+      font-size: 12px;
+      color: var(--primary-light);
+      font-weight: 700;
+      margin-bottom: 6px;
+    }
+
+    .team-card p {
+      font-size: 12.5px;
+      color: var(--text-muted);
+    }
+
+    /* ================= SHARE / QR SECTION ================= */
+    .share-section {
+      padding-bottom: 90px;
+    }
+
+    .share-card {
+      background: linear-gradient(135deg, rgba(16, 185, 129, 0.14), rgba(15, 23, 42, 0.95) 48%, rgba(6, 182, 212, 0.12));
+      border: 1px solid rgba(16, 185, 129, 0.42);
+      border-radius: 26px;
+      padding: 36px;
+      box-shadow: var(--shadow-card), var(--shadow-glow);
+      display: grid;
+      grid-template-columns: 1.15fr 0.85fr;
+      gap: 32px;
+      align-items: center;
+    }
+
+    .url-box {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      background: rgba(2, 6, 23, 0.72);
+      border: 1px solid var(--border-subtle);
+      border-radius: 12px;
+      padding: 10px 14px;
+      margin: 18px 0;
+    }
+
+    .url-box code {
+      flex: 1;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 12.5px;
+      color: #a7f3d0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .share-buttons {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+
+    .qr-stage {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      text-align: center;
+      gap: 12px;
+    }
+
+    .qr-frame {
+      background: #ffffff;
+      padding: 18px;
+      border-radius: 20px;
+      box-shadow: 0 18px 40px rgba(0, 0, 0, 0.55), 0 0 0 4px rgba(16, 185, 129, 0.25);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 246px;
+      min-height: 246px;
+    }
+
+    #qrcode img,
+    #qrcode canvas {
+      display: block;
+      max-width: 100%;
+      height: auto;
+    }
+
+    .qr-caption {
+      font-size: 12.5px;
+      color: var(--text-muted);
+    }
+
+    .toast {
+      position: fixed;
+      bottom: 24px;
+      left: 50%;
+      transform: translateX(-50%) translateY(20px);
+      background: #064e3b;
+      color: #ecfdf5;
+      border: 1px solid var(--primary);
+      padding: 10px 18px;
+      border-radius: 999px;
+      font-size: 13px;
+      font-weight: 700;
+      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.55);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.22s ease, transform 0.22s ease;
+      z-index: 2000;
+    }
+
+    .toast.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+
+    /* ================= FOOTER ================= */
+    footer {
+      border-top: 1px solid var(--border-subtle);
+      background: rgba(9, 13, 22, 0.9);
+      padding: 28px 0;
+      position: relative;
+      z-index: 1;
+    }
+
+    .footer-inner {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 14px;
+      font-size: 13px;
+      color: var(--text-muted);
+    }
+
+    /* ================= RESPONSIVE ================= */
+    @media (max-width: 992px) {
+      .hero-grid,
+      .showcase-grid,
+      .share-card {
+        grid-template-columns: 1fr;
+      }
+
+      .arch-flow,
+      .grid-4,
+      .team-grid {
+        grid-template-columns: repeat(2, 1fr);
+      }
+
+      .grid-3 {
+        grid-template-columns: repeat(2, 1fr);
+      }
+    }
+
+    @media (max-width: 768px) {
+      .nav-links {
+        display: none;
+        position: absolute;
+        top: 68px;
+        left: 0;
+        right: 0;
+        background: rgba(9, 13, 22, 0.97);
+        border-bottom: 1px solid var(--border-subtle);
+        flex-direction: column;
+        align-items: stretch;
+        padding: 14px 20px 18px;
+      }
+
+      .nav-links.open {
+        display: flex;
+      }
+
+      .nav-links a {
+        padding: 11px 12px;
+      }
+
+      .nav-actions .btn-outline {
+        display: none;
+      }
+
+      .menu-toggle {
+        display: inline-flex;
+      }
+
+      section {
+        padding: 56px 0;
+      }
+
+      .hero {
+        padding: 40px 0 54px;
+      }
+
+      .hero-metrics {
+        grid-template-columns: 1fr;
+      }
+
+      .grid-2,
+      .grid-3,
+      .grid-4,
+      .arch-flow,
+      .team-grid {
+        grid-template-columns: 1fr;
+      }
+
+      .share-card {
+        padding: 24px 20px;
+      }
+
+      .share-buttons .btn {
+        width: 100%;
+      }
+    }
+  </style>
+</head>
+
+<body>
+  <!-- NAVBAR -->
+  <header class="navbar">
+    <div class="container nav-inner">
+      <a href="#inicio" class="brand">
+        <div class="brand-icon" aria-hidden="true">🌿</div>
+        <div class="brand-text">
+          <strong>AgroVision E9</strong>
+          <span>IT Tizimín • TecNM</span>
+        </div>
+      </a>
+
+      <ul class="nav-links" id="navLinks">
+        <li><a href="#problema">Problemática</a></li>
+        <li><a href="#arquitectura">Arquitectura</a></li>
+        <li><a href="#prototipo">App Móvil</a></li>
+        <li><a href="#funcionalidades">Funcionalidades</a></li>
+        <li><a href="#equipo">Equipo E9</a></li>
+        <li><a href="#compartir">Compartir QR</a></li>
+      </ul>
+
+      <div class="nav-actions">
+        <a href="#compartir" class="btn btn-primary btn-sm">📲 Compartir QR</a>
+        <button class="menu-toggle" id="menuToggle" aria-label="Abrir menú de navegación" aria-expanded="false">
+          ☰
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <!-- HERO -->
+    <section class="hero" id="inicio">
+      <div class="container hero-grid">
+        <div>
+          <span class="section-tag">🌿 Innovación Agro-Tecnológica • Equipo E9</span>
+          <h1 class="hero-title">
+            <span class="gradient-text">AgroVision E9:</span> Bioseguridad y Trazabilidad Inteligente
+          </h1>
+          <p class="hero-desc">
+            Plataforma integral diseñada en el <strong>Instituto Tecnológico de Tizimín (TecNM)</strong> para el
+            control biométrico de acceso, monitoreo de video en vivo con cámaras IP, delimitación perimetral por
+            marcadores ArUco, control de caducidades de reactivos y analítica multidimensional en Laboratorios de
+            Agronomía.
+          </p>
+
+          <div class="hero-cta">
+            <a href="#arquitectura" class="btn btn-primary">⚙️ Explorar Arquitectura</a>
+            <a href="#prototipo" class="btn btn-outline">📱 Ver Prototipo Móvil</a>
+            <a href="#compartir" class="btn btn-cyan">📷 Generar / Descargar QR</a>
+          </div>
+
+          <div class="hero-metrics">
+            <div class="metric-box">
+              <strong>&lt; 120 ms</strong>
+              <span>Latencia API REST en red local LAN</span>
+            </div>
+            <div class="metric-box">
+              <strong>30 FPS / 60 FPS</strong>
+              <span>Visión OpenCV y UI Flutter fluida</span>
+            </div>
+            <div class="metric-box">
+              <strong>3 Zonas</strong>
+              <span>Colorimetría fiduciaria ArUco 4x4</span>
+            </div>
+          </div>
+        </div>
+
+        <aside class="hero-panel" aria-label="Resumen de telemetría en tiempo real">
+          <div class="panel-top">
+            <span class="live-dot">ECOSISTEMA ACTIVO • TIZIMÍN</span>
+            <span class="pill pill-green">OLTP + BI</span>
+          </div>
+
+          <div class="zone-strip">
+            <div class="zone-row">
+              <div class="zone-name">
+                <span class="zone-dot" style="background:#10b981; box-shadow:0 0 8px #10b981;"></span>
+                Zona Verde — Teoría (ArUco 1–10)
+              </div>
+              <span class="pill pill-green">Libre</span>
+            </div>
+            <div class="zone-row">
+              <div class="zone-name">
+                <span class="zone-dot" style="background:#f59e0b; box-shadow:0 0 8px #f59e0b;"></span>
+                Zona Amarilla — Suelos &amp; pH (11–20)
+              </div>
+              <span class="pill pill-amber">Acreditado</span>
+            </div>
+            <div class="zone-row">
+              <div class="zone-name">
+                <span class="zone-dot" style="background:#ef4444; box-shadow:0 0 8px #ef4444;"></span>
+                Zona Roja — Microbiología (21–30)
+              </div>
+              <span class="pill pill-red">Restringida</span>
+            </div>
+          </div>
+
+          <div class="pipeline-mini">
+            [Cámaras Tapo C200 RTSP] → [OpenCV + ArUco + YuNet]<br>
+            &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;↓<br>
+            [API Flask + PostgreSQL 18] ↔ [App Flutter Móvil]<br>
+            &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;↓<br>
+            [Data Warehouse Star Schema] → [RStudio &amp; Power BI]
+          </div>
+        </aside>
+      </div>
+    </section>
+
+    <!-- PROBLEMA QUE RESUELVE -->
+    <section id="problema">
+      <div class="container">
+        <div class="section-header">
+          <span class="section-tag">⚠️ Problemática Resuelta</span>
+          <h2 class="section-title">¿Por qué modernizar el Laboratorio de Agronomía?</h2>
+          <p class="section-subtitle">
+            Los laboratorios docentes, clínicas veterinarias y centros de análisis de suelos en Tizimín enfrentan
+            riesgos operativos que las bitácoras en papel no pueden prevenir en tiempo real.
+          </p>
+        </div>
+
+        <div class="grid-4" style="margin-bottom: 28px;">
+          <article class="card problem-card">
+            <h3>1. Riesgo Biológico en Zona Roja</h3>
+            <p>Ingreso de alumnos a mesas de patógenos y microbiología sin validación previa de acreditación de
+              bioseguridad.</p>
+          </article>
+          <article class="card problem-card amber">
+            <h3>2. Reactivos Caducados y Mermas</h3>
+            <p>Registros manuales que ocultan fechas de vencimiento próximas y generan análisis agrícolas inválidos.</p>
+          </article>
+          <article class="card problem-card cyan">
+            <h3>3. Extravío de Instrumental</h3>
+            <p>Equipos sensibles como pH-metros y balanzas de humedad carecen de trazabilidad sobre quién los usó.</p>
+          </article>
+          <article class="card problem-card green">
+            <h3>4. Falta de Movilidad y Costos</h3>
+            <p>Docentes y técnicos se mueven entre mesas y parcelas sin depender de una PC fija ni licencias costosas en
+              dólares.</p>
+          </article>
+        </div>
+
+        <div class="grid-2">
+          <div class="compare-box compare-before">
+            <h3>❌ Operación Tradicional (Papel)</h3>
+            <ul class="check-list">
+              <li><span>•</span> Credenciales plásticas fáciles de extraviar, prestar o falsificar.</li>
+              <li><span>•</span> Libretas físicas húmedas, ilegibles o llenadas a destiempo.</li>
+              <li><span>•</span> Detección tardía de intrusiones, sabotajes o sobrecupo en prácticas.</li>
+              <li><span>•</span> Cero historial analítico para auditorías o reposición presupuestal.</li>
+            </ul>
+          </div>
+
+          <div class="compare-box compare-after">
+            <h3>✅ Solución con AgroVision E9</h3>
+            <ul class="check-list">
+              <li><span>•</span> Identidad biométrica facial (128D YuNet + SFace) y credencial digital QR.</li>
+              <li><span>•</span> Semaforización automática de lotes (&gt;60 días, ≤60 días y bloqueo si caducado).</li>
+              <li><span>•</span> Alertas instantáneas con captura fotográfica forense y control PTZ ONVIF.</li>
+              <li><span>•</span> Data Warehouse en Estrella conectado a RStudio y Power BI para decisiones.</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ARQUITECTURA Y TECNOLOGÍAS -->
+    <section id="arquitectura">
+      <div class="container">
+        <div class="section-header">
+          <span class="section-tag">🧩 Arquitectura y Stack Tecnológico</span>
+          <h2 class="section-title">Cuatro frentes operativos conectados en red local</h2>
+          <p class="section-subtitle">
+            Arquitectura desacoplada que opera en red Wi-Fi/LAN del laboratorio sin depender de conectividad satelital o
+            servicios externos de nube.
+          </p>
+        </div>
+
+        <div class="tabs-bar" role="tablist" aria-label="Capas tecnológicas de AgroVision E9">
+          <button class="tab-btn active" data-tab="backend" role="tab" aria-selected="true">🐍 Python / Backend &amp; Visión IA</button>
+          <button class="tab-btn" data-tab="flutter" role="tab" aria-selected="false">📱 Flutter / App Móvil</button>
+          <button class="tab-btn" data-tab="dw" role="tab" aria-selected="false">📊 Data Warehouse &amp; BI</button>
+        </div>
+
+        <!-- TAB 1: PYTHON / BACKEND / VISION -->
+        <div class="tab-panel active card" id="tab-backend">
+          <div class="grid-2" style="align-items: start;">
+            <div>
+              <span class="pill pill-green" style="margin-bottom: 12px;">Núcleo Central &amp; Visión Computacional</span>
+              <h3 style="font-size: 22px; margin-bottom: 10px;">Flask REST, PostgreSQL 18 y OpenCV 5.0</h3>
+              <p style="font-size: 14.5px; color: var(--text-secondary); margin-bottom: 14px;">
+                El servidor central en Python procesa flujos RTSP multihilo (<code>ThreadedCamera</code> con búfer
+                unitario y conmutación automática a webcam local), gestiona el aforo en memoria y persiste eventos
+                transaccionales OLTP en PostgreSQL.
+              </p>
+              <div class="tech-badges">
+                <span class="tech-chip">Python 3.12+ / 3.14</span>
+                <span class="tech-chip">Flask 3.1 + CORS</span>
+                <span class="tech-chip">SQLAlchemy 2.x</span>
+                <span class="tech-chip">PostgreSQL 18</span>
+                <span class="tech-chip">OpenCV ArUco DICT_4X4_50</span>
+                <span class="tech-chip">YuNet + SFace ONNX</span>
+                <span class="tech-chip">YOLOv8n</span>
+                <span class="tech-chip">Tapo C200 RTSP / ONVIF</span>
+                <span class="tech-chip">pyttsx3 Voz SAPI5</span>
+              </div>
+            </div>
+
+            <div class="grid-2" style="gap: 12px;">
+              <div class="mock-card">
+                <strong style="color: var(--primary-light); font-size: 13px;">Biometría en Puerta</strong>
+                <p style="font-size: 12.5px; color: var(--text-muted); margin-top: 4px;">
+                  Extracción local de vectores faciales 128D sin nube, validando rol y acreditación de mesa.
+                </p>
+              </div>
+              <div class="mock-card">
+                <strong style="color: var(--cyan); font-size: 13px;">Anti-Sabotaje ArUco</strong>
+                <p style="font-size: 12.5px; color: var(--text-muted); margin-top: 4px;">
+                  Heartbeat de 3s y caché de polígono ROI por 10 minutos si alguien cubre o retira la estampa física.
+                </p>
+              </div>
+              <div class="mock-card">
+                <strong style="color: var(--amber); font-size: 13px;">Detección de Insumos</strong>
+                <p style="font-size: 12.5px; color: var(--text-muted); margin-top: 4px;">
+                  YOLOv8n para frascos y recipientes + mini marcadores ArUco (IDs 40–41) en equipos críticos.
+                </p>
+              </div>
+              <div class="mock-card">
+                <strong style="color: #fca5a5; font-size: 13px;">Control PTZ ONVIF</strong>
+                <p style="font-size: 12.5px; color: var(--text-muted); margin-top: 4px;">
+                  Comandos SOAP al puerto 2020 de la Tapo C200 para mover motores Pan/Tilt y guardar presets.
+                </p>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- TAB 2: FLUTTER / APP MOVIL -->
+        <div class="tab-panel card" id="tab-flutter">
+          <div class="grid-2" style="align-items: start;">
+            <div>
+              <span class="pill pill-cyan" style="margin-bottom: 12px;">Cliente Multiplataforma (Android / iOS)</span>
+              <h3 style="font-size: 22px; margin-bottom: 10px;">Flutter SDK 3.5+, Dart y Material Design 3</h3>
+              <p style="font-size: 14.5px; color: var(--text-secondary); margin-bottom: 14px;">
+                Construida con arquitectura limpia (<code>models/</code>, <code>services/</code>, <code>screens/</code>,
+                <code>theme/</code>, <code>widgets/</code>) y estilo visual Glassmorphism. Emplea
+                <code>IndexedStack</code> dentro del shell de navegación para mantener vivas las vistas sin recargar
+                formularios ni filtros al alternar módulos.
+              </p>
+              <div class="tech-badges">
+                <span class="tech-chip">Flutter 3.5+ / Dart 3.x</span>
+                <span class="tech-chip">Material Design 3</span>
+                <span class="tech-chip">IndexedStack Shell</span>
+                <span class="tech-chip">HTTP REST / JSON</span>
+                <span class="tech-chip">Streaming MJPEG / RTSP</span>
+                <span class="tech-chip">Joystick PTZ Táctil</span>
+                <span class="tech-chip">60 FPS Nativos</span>
+                <span class="tech-chip">&lt; 95 MB RAM</span>
+              </div>
+            </div>
+
+            <div class="grid-2" style="gap: 12px;">
+              <div class="mock-card">
+                <strong style="color: var(--primary-light); font-size: 13px;">Centro de Mando</strong>
+                <p style="font-size: 12.5px; color: var(--text-muted); margin-top: 4px;">
+                  Gauge lineal de aforo (verde/ámbar 80%/rojo), estado de cámaras IP y feed de últimos incidentes.
+                </p>
+              </div>
+              <div class="mock-card">
+                <strong style="color: var(--cyan); font-size: 13px;">Insumos a Pie de Mesa</strong>
+                <p style="font-size: 12.5px; color: var(--text-muted); margin-top: 4px;">
+                  Buscador por SKU/lote, semáforo preventivo y modal rápido de consumos, entradas y mermas.
+                </p>
+              </div>
+              <div class="mock-card">
+                <strong style="color: var(--amber); font-size: 13px;">Credencial Holográfica</strong>
+                <p style="font-size: 12.5px; color: var(--text-muted); margin-top: 4px;">
+                  Identidad digital vinculada al vector facial con badges de acreditación Verde, Suelos y Microbiología.
+                </p>
+              </div>
+              <div class="mock-card">
+                <strong style="color: #fca5a5; font-size: 13px;">Visor Forense de Alertas</strong>
+                <p style="font-size: 12.5px; color: var(--text-muted); margin-top: 4px;">
+                  Notificación de intrusiones o sabotaje ArUco con fotografía exacta capturada por la cámara.
+                </p>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- TAB 3: DATA WAREHOUSE & BI -->
+        <div class="tab-panel card" id="tab-dw">
+          <div class="grid-2" style="align-items: start;">
+            <div>
+              <span class="pill pill-amber" style="margin-bottom: 12px;">Inteligencia de Negocios y Analítica</span>
+              <h3 style="font-size: 22px; margin-bottom: 10px;">Esquema en Estrella, ETL, RStudio y Power BI</h3>
+              <p style="font-size: 14.5px; color: var(--text-secondary); margin-bottom: 14px;">
+                Los registros operacionales OLTP se depuran mediante pipelines ETL hacia un Data Warehouse histórico con
+                dos Data Marts departamentales (<strong>Bioseguridad/Accesos</strong> e
+                <strong>Inventario/Reactivos</strong>), habilitando operaciones OLAP (Slice, Dice, Drill-down, Roll-up)
+                y auditoría ISO/IEC 17025:2017.
+              </p>
+              <div class="tech-badges">
+                <span class="tech-chip">Star Schema PostgreSQL</span>
+                <span class="tech-chip">Fact_Eventos_Laboratorio</span>
+                <span class="tech-chip">5 Tablas de Dimensión</span>
+                <span class="tech-chip">ETL Python (Pandas)</span>
+                <span class="tech-chip">RStudio (dplyr / ggplot2)</span>
+                <span class="tech-chip">Power BI Desktop</span>
+                <span class="tech-chip">Data Mining / Anomalías</span>
+              </div>
+            </div>
+
+            <div class="mock-card" style="font-family: ui-monospace, monospace; font-size: 12px; line-height: 1.7;">
+              <div style="color: var(--amber); font-weight: 700; margin-bottom: 6px;">MODELO MULTIDIMENSIONAL (STAR SCHEMA)</div>
+              <div style="color: var(--primary-light);">★ Fact_Eventos_Laboratorio</div>
+              <div style="color: var(--text-muted); padding-left: 14px;">
+                ├─ Dim_Tiempo (año, semestre, turno)<br>
+                ├─ Dim_Usuario (matrícula, rol, acreditación)<br>
+                ├─ Dim_Espacio_Zona (Verde/Amarilla/Roja, ArUco)<br>
+                ├─ Dim_Insumo (SKU, lote, costo unitario)<br>
+                └─ Dim_Dispositivo (Tapo C200, RTSP, lente)
+              </div>
+              <div style="margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--border-subtle); color: #67e8f9;">
+                KPIs: Índice de Infracción Perimetral • Tasa de Merma • Aforo vs. Capacidad
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- FLUJO DE DATOS -->
+        <div class="arch-flow">
+          <div class="flow-node">
+            <div class="flow-step">CAPA 01 • BORDE</div>
+            <h4>Cámaras Tapo C200 &amp; ArUco</h4>
+            <p>Ingesta RTSP 554, detección facial YuNet/SFace, YOLO y delimitación física de mesas.</p>
+          </div>
+          <div class="flow-node">
+            <div class="flow-step">CAPA 02 • SERVIDOR</div>
+            <h4>API Flask &amp; PostgreSQL</h4>
+            <p>Control de aforo, reglas de caducidad, registro OLTP y emisión de alertas forenses.</p>
+          </div>
+          <div class="flow-node">
+            <div class="flow-step">CAPA 03 • MOVILIDAD</div>
+            <h4>App Flutter &amp; Portal Web</h4>
+            <p>Supervisión ubicua, joystick PTZ ONVIF, movimientos de stock y credencial digital.</p>
+          </div>
+          <div class="flow-node">
+            <div class="flow-step">CAPA 04 • BI &amp; ANALÍTICA</div>
+            <h4>Data Warehouse &amp; Power BI</h4>
+            <p>Pipelines ETL, análisis estadístico en RStudio y matriz de decisiones académicas.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- PROTOTIPO MÓVIL INTERACTIVO -->
+    <section id="prototipo">
+      <div class="container">
+        <div class="section-header">
+          <span class="section-tag">📱 Prototipo Interactivo Flutter</span>
+          <h2 class="section-title">Explora las vistas de la aplicación móvil</h2>
+          <p class="section-subtitle">
+            Selecciona cualquiera de los 5 módulos principales para previsualizar en vivo la interfaz móvil diseñada por
+            el Equipo E9.
+          </p>
+        </div>
+
+        <div class="showcase-grid">
+          <div class="module-selector" id="moduleSelector">
+            <button class="module-btn active" data-screen="mando">
+              <div class="module-icon">📊</div>
+              <div>
+                <h4>1. Centro de Mando Ejecutivo</h4>
+                <p>Aforo en tiempo real (máx. 25 personas), KPIs de insumos, cámaras online y feed de alertas.</p>
+              </div>
+            </button>
+
+            <button class="module-btn" data-screen="camaras">
+              <div class="module-icon">📹</div>
+              <div>
+                <h4>2. Cámaras en Vivo y Control PTZ</h4>
+                <p>Visualización RTSP/MJPEG de las cámaras Tapo C200 con pad direccional ONVIF y presets de zona.</p>
+              </div>
+            </button>
+
+            <button class="module-btn" data-screen="insumos">
+              <div class="module-icon">🧪</div>
+              <div>
+                <h4>3. Inventario, Lotes y Semaforización</h4>
+                <p>Buscador por SKU/lote con bloqueo automático para reactivos caducados y registro de consumos.</p>
+              </div>
+            </button>
+
+            <button class="module-btn" data-screen="alertas">
+              <div class="module-icon">🚨</div>
+              <div>
+                <h4>4. Alertas y Evidencia Forense</h4>
+                <p>Incidentes de intrusión en Zona Roja o sabotaje ArUco con fotografía exacta del infractor.</p>
+              </div>
+            </button>
+
+            <button class="module-btn" data-screen="credencial">
+              <div class="module-icon">🪪</div>
+              <div>
+                <h4>5. Credencial Digital y Biometría</h4>
+                <p>Acreditación por zonas cromáticas vinculada al descriptor facial 128D y código fiduciario.</p>
+              </div>
+            </button>
+          </div>
+
+          <div class="phone-wrap">
+            <div class="phone-mockup" aria-live="polite">
+              <div class="phone-notch">
+                <div class="phone-lens"></div>
+              </div>
+              <div class="phone-screen" id="phoneScreen">
+                <!-- Renderizado dinámico por JS -->
+              </div>
+              <div class="phone-navbar" id="phoneNavbar">
+                <span class="phone-nav-item active" data-screen="mando">Mando</span>
+                <span class="phone-nav-item" data-screen="camaras">Cámaras</span>
+                <span class="phone-nav-item" data-screen="insumos">Insumos</span>
+                <span class="phone-nav-item" data-screen="alertas">Alertas</span>
+                <span class="phone-nav-item" data-screen="credencial">Credencial</span>
+              </div>
+            </div>
+            <span style="font-size: 12px; color: var(--text-muted);">
+              Simulación interactiva • Toca las pestañas o tarjetas de la izquierda
+            </span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- RESUMEN DE FUNCIONALIDADES -->
+    <section id="funcionalidades">
+      <div class="container">
+        <div class="section-header center">
+          <span class="section-tag">✨ Resumen de Funcionalidades</span>
+          <h2 class="section-title">Capacidades clave del ecosistema AgroVision E9</h2>
+          <p class="section-subtitle">
+            Cada componente del repositorio resuelve una necesidad real de seguridad, inventario o inteligencia
+            operativa dentro del laboratorio.
+          </p>
+        </div>
+
+        <div class="grid-3">
+          <article class="card feature-card">
+            <div class="feature-card-icon">👤</div>
+            <h3>Control Biométrico Local</h3>
+            <p>Reconocimiento facial mediante redes ONNX (YuNet + SFace) en la puerta principal para validar identidad y
+              calcular el aforo real sin depender de internet.</p>
+          </article>
+
+          <article class="card feature-card">
+            <div class="feature-card-icon">🟩</div>
+            <h3>Colorimetría ArUco Anti-Sabotaje</h3>
+            <p>Delimitación de mesas Verde, Amarilla y Roja con marcadores <code>DICT_4X4_50</code>, alerta por
+              ocultamiento tras 3 segundos e inercia espacial de 10 minutos.</p>
+          </article>
+
+          <article class="card feature-card">
+            <div class="feature-card-icon">🚦</div>
+            <h3>Semaforización de Caducidades</h3>
+            <p>Clasificación matemática por lote: Vigente (&gt;60 días), Preventivo (≤60 días) y Caducado con bloqueo
+              estricto de despacho en prácticas docentes.</p>
+          </article>
+
+          <article class="card feature-card">
+            <div class="feature-card-icon">🔬</div>
+            <h3>Trazabilidad de Instrumental</h3>
+            <p>Detección híbrida YOLOv8n + mini marcadores ArUco (IDs 40 y 41) para vigilar potenciómetros y balanzas de
+              humedad sin falsos positivos.</p>
+          </article>
+
+          <article class="card feature-card">
+            <div class="feature-card-icon">🔊</div>
+            <h3>Evidencia Forense &amp; Voz SAPI5</h3>
+            <p>Captura automática de fotografía ante intrusión en zonas restringidas acompañada de advertencia sonora
+              desacoplada en la estación del laboratorio.</p>
+          </article>
+
+          <article class="card feature-card">
+            <div class="feature-card-icon">📈</div>
+            <h3>Analítica RStudio y Power BI</h3>
+            <p>Consolidación en Star Schema para medir índice de infracción perimetral, mermas por práctica y patrones
+              anómalos de uso por semestre.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- EQUIPO E9 -->
+    <section id="equipo" style="padding-top: 10px;">
+      <div class="container">
+        <div class="section-header center" style="margin-bottom: 24px;">
+          <span class="section-tag">👥 Equipo Desarrollador E9</span>
+          <h2 class="section-title">Talento del Instituto Tecnológico de Tizimín</h2>
+          <p class="section-subtitle">
+            Proyecto desarrollado en el Departamento de Sistemas y Computación con enfoque de emprendimiento tecnológico
+            para el sector agropecuario de Yucatán.
+          </p>
+        </div>
+
+        <div class="team-grid">
+          <article class="card team-card">
+            <div class="avatar">RM</div>
+            <h4>Russell Méndez Lugo</h4>
+            <span>CTO • Lead Dev Flutter &amp; IA</span>
+            <p>Arquitectura de visión artificial (OpenCV, YuNet, YOLOv8n), backend Flask/PostgreSQL y app móvil Flutter.</p>
+          </article>
+
+          <article class="card team-card">
+            <div class="avatar">AP</div>
+            <h4>Andrés Pech Dzul</h4>
+            <span>CEO • Scrum Master &amp; Dev</span>
+            <p>Coordinación ágil Scrum, prospección con laboratorios y ranchos en Tizimín y demostraciones técnicas.</p>
+          </article>
+
+          <article class="card team-card">
+            <div class="avatar">KE</div>
+            <h4>Keeyli Ek Mas</h4>
+            <span>CFO • Product Owner &amp; Dev</span>
+            <p>Gestión de requerimientos, documentación técnica, análisis de costos del kit MVP y modelado financiero.</p>
+          </article>
+
+          <article class="card team-card">
+            <div class="avatar">NF</div>
+            <h4>Nefy</h4>
+            <span>COO • Operaciones &amp; Campo</span>
+            <p>Validación en sitio, levantamiento técnico de infraestructura, pruebas piloto y bitácora operativa.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- COMPARTE ESTE PROYECTO (QR DINÁMICO) -->
+    <section class="share-section" id="compartir">
+      <div class="container">
+        <div class="share-card">
+          <div>
+            <span class="section-tag">📲 Acceso Móvil Instantáneo</span>
+            <h2 class="section-title" style="margin-bottom: 10px;">Comparte este proyecto</h2>
+            <p style="color: var(--text-secondary); font-size: 15px;">
+              Escanea el código QR desde cualquier teléfono móvil para abrir esta presentación responsiva al instante,
+              descárgalo como imagen PNG para diapositivas o reportes, o copia el enlace directo.
+            </p>
+
+            <div class="url-box" title="URL actual detectada">
+              <span style="font-size: 14px;">🔗</span>
+              <code id="currentUrlText">Cargando URL...</code>
+            </div>
+
+            <div class="share-buttons">
+              <button type="button" class="btn btn-primary" id="downloadQrBtn">
+                ⬇ Descargar QR (PNG)
+              </button>
+              <button type="button" class="btn btn-outline" id="copyUrlBtn">
+                📋 Copiar enlace
+              </button>
+            </div>
+
+            <p id="qrStatusNote" style="font-size: 12px; color: var(--text-muted); margin-top: 12px;">
+              Código QR generado dinámicamente apuntando a la dirección actual del navegador.
+            </p>
+          </div>
+
+          <div class="qr-stage">
+            <div class="qr-frame">
+              <div id="qrcode" aria-label="Código QR dinámico hacia la URL actual"></div>
+            </div>
+            <span class="qr-caption">AgroVision E9 • Escanea con la cámara de tu celular</span>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="container footer-inner">
+      <div>
+        <strong style="color: var(--text);">🌿 AgroVision E9</strong> — Bioseguridad y Trazabilidad en Agronomía
+      </div>
+      <div>
+        Tecnológico Nacional de México • Instituto Tecnológico de Tizimín • Equipo E9
+      </div>
+    </div>
+  </footer>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script>
+    // ================== MENÚ RESPONSIVO ==================
+    const menuToggle = document.getElementById('menuToggle');
+    const navLinks = document.getElementById('navLinks');
+
+    menuToggle.addEventListener('click', () => {
+      const isOpen = navLinks.classList.toggle('open');
+      menuToggle.setAttribute('aria-expanded', String(isOpen));
+    });
+
+    navLinks.querySelectorAll('a').forEach((link) => {
+      link.addEventListener('click', () => {
+        navLinks.classList.remove('open');
+        menuToggle.setAttribute('aria-expanded', 'false');
+      });
+    });
+
+    // ================== TABS DE ARQUITECTURA ==================
+    const tabButtons = document.querySelectorAll('.tab-btn');
+    const tabPanels = document.querySelectorAll('.tab-panel');
+
+    tabButtons.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const target = btn.dataset.tab;
+
+        tabButtons.forEach((b) => {
+          const active = b === btn;
+          b.classList.toggle('active', active);
+          b.setAttribute('aria-selected', String(active));
+        });
+
+        tabPanels.forEach((panel) => {
+          panel.classList.toggle('active', panel.id === `tab-${target}`);
+        });
+      });
+    });
+
+    // ================== SIMULADOR MÓVIL FLUTTER ==================
+    const phoneScreen = document.getElementById('phoneScreen');
+    const moduleButtons = document.querySelectorAll('.module-btn');
+    const phoneNavItems = document.querySelectorAll('.phone-nav-item');
+
+    const screens = {
+      mando: `
+        <div class="phone-appbar">
+          <strong style="color:#fff; font-size:12.5px;">🌿 Centro de Mando</strong>
+          <span class="pill pill-green" style="font-size:9px; padding:2px 7px;">E9 ONLINE</span>
+        </div>
+        <div class="mock-card" style="border-color: rgba(16,185,129,0.5);">
+          <div style="display:flex; justify-content:space-between; align-items:center;">
+            <span style="font-weight:700; color:#fff; font-size:11px;">AFORO EN VIVO</span>
+            <span class="pill pill-green" style="font-size:9px; padding:2px 6px;">32% NORMAL</span>
+          </div>
+          <div style="font-size:19px; font-weight:800; color:#6ee7b7; margin:6px 0;">8 / 25 Personas</div>
+          <div style="height:6px; background:#1f2937; border-radius:4px; overflow:hidden;">
+            <div style="width:32%; height:100%; background:#10b981;"></div>
+          </div>
+        </div>
+        <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+          <div class="mock-card">
+            <div style="color:#67e8f9; font-weight:800; font-size:15px;">14</div>
+            <div style="font-size:10px; color:#94a3b8;">Insumos Activos</div>
+          </div>
+          <div class="mock-card">
+            <div style="color:#fcd34d; font-weight:800; font-size:15px;">2</div>
+            <div style="font-size:10px; color:#94a3b8;">Alertas Hoy</div>
+          </div>
+          <div class="mock-card">
+            <div style="color:#6ee7b7; font-weight:800; font-size:15px;">2 Online</div>
+            <div style="font-size:10px; color:#94a3b8;">Cámaras Tapo</div>
+          </div>
+          <div class="mock-card">
+            <div style="color:#fca5a5; font-weight:800; font-size:15px;">1 Caducado</div>
+            <div style="font-size:10px; color:#94a3b8;">Bloqueado</div>
+          </div>
+        </div>
+        <div class="mock-card" style="border-left:3px solid #ef4444;">
+          <div style="color:#fca5a5; font-weight:700; font-size:11px;">🔴 Intrusión Zona Roja</div>
+          <div style="color:#94a3b8; font-size:10px; margin-top:2px;">Hace 12 min • Cámara 1 (Entrada)</div>
+        </div>
+      `,
+      camaras: `
+        <div class="phone-appbar">
+          <strong style="color:#fff; font-size:12.5px;">🌿 Cámaras y PTZ</strong>
+          <span class="pill pill-green" style="font-size:9px; padding:2px 7px;">2 TAPO ONLINE</span>
+        </div>
+        <div class="mock-card" style="background:#020617; border-color:rgba(6,182,212,0.4);">
+          <div style="height:125px; background:#0f172a; border-radius:8px; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:4px;">
+            <span style="color:#ef4444; font-weight:800; font-size:10px;">● STREAM RTSP EN VIVO</span>
+            <span style="color:#6ee7b7; font-weight:700;">Cámara 1: Tapo C200</span>
+            <span style="color:#94a3b8; font-size:10px; font-family:monospace;">192.168.43.233:554/stream2</span>
+          </div>
+        </div>
+        <div style="text-align:center; font-size:10px; color:#94a3b8; font-weight:700;">PAD DIRECCIONAL PTZ (ONVIF :2020)</div>
+        <div style="display:flex; flex-direction:column; align-items:center; gap:6px;">
+          <div style="width:42px; height:28px; background:#1e293b; border:1px solid #475569; border-radius:6px; display:grid; place-items:center;">▲</div>
+          <div style="display:flex; gap:10px;">
+            <div style="width:42px; height:28px; background:#1e293b; border:1px solid #475569; border-radius:6px; display:grid; place-items:center;">◀</div>
+            <div style="width:42px; height:28px; background:#10b981; color:#042f2e; font-weight:800; border-radius:6px; display:grid; place-items:center;">●</div>
+            <div style="width:42px; height:28px; background:#1e293b; border:1px solid #475569; border-radius:6px; display:grid; place-items:center;">▶</div>
+          </div>
+          <div style="width:42px; height:28px; background:#1e293b; border:1px solid #475569; border-radius:6px; display:grid; place-items:center;">▼</div>
+        </div>
+        <div style="display:flex; justify-content:center; gap:6px; flex-wrap:wrap; margin-top:4px;">
+          <span class="pill pill-green" style="font-size:9px;">Preset: Entrada</span>
+          <span class="pill pill-amber" style="font-size:9px;">Preset: Suelos</span>
+          <span class="pill pill-red" style="font-size:9px;">Preset: Microbio</span>
+        </div>
+      `,
+      insumos: `
+        <div class="phone-appbar">
+          <strong style="color:#fff; font-size:12.5px;">🌿 Insumos y Lotes</strong>
+          <span class="pill pill-cyan" style="font-size:9px; padding:2px 7px;">14 ITEMS</span>
+        </div>
+        <div style="background:#1e293b; border-radius:8px; padding:7px 10px; font-size:10.5px; color:#94a3b8;">
+          🔍 Buscar reactivo, SKU o lote...
+        </div>
+        <div class="mock-card">
+          <div style="display:flex; justify-content:space-between; align-items:center;">
+            <strong style="color:#fff;">Ácido Sulfúrico 98%</strong>
+            <span class="pill pill-green" style="font-size:9px; padding:2px 6px;">VIGENTE</span>
+          </div>
+          <div style="font-size:10px; color:#94a3b8; margin-top:3px;">SKU: REA-001 • Lote: L-2026-08</div>
+          <div style="font-size:11px; color:#6ee7b7; margin-top:4px;">Stock: 2.50 L (&gt; 60 días)</div>
+        </div>
+        <div class="mock-card" style="border-color:rgba(245,158,11,0.45);">
+          <div style="display:flex; justify-content:space-between; align-items:center;">
+            <strong style="color:#fff;">Agar Papa Dextrosa</strong>
+            <span class="pill pill-amber" style="font-size:9px; padding:2px 6px;">≤ 15 DÍAS</span>
+          </div>
+          <div style="font-size:10px; color:#94a3b8; margin-top:3px;">SKU: BIO-003 • Lote: L-2026-01</div>
+          <div style="font-size:11px; color:#fcd34d; margin-top:4px;">Stock: 0.80 Kg (Preventivo)</div>
+        </div>
+        <div class="mock-card" style="border-color:rgba(239,68,68,0.55);">
+          <div style="display:flex; justify-content:space-between; align-items:center;">
+            <strong style="color:#fff;">Hidróxido de Potasio</strong>
+            <span class="pill pill-red" style="font-size:9px; padding:2px 6px;">CADUCADO</span>
+          </div>
+          <div style="font-size:10px; color:#fca5a5; margin-top:3px;">SKU: REA-015 • [DESPACHO BLOQUEADO]</div>
+        </div>
+      `,
+      alertas: `
+        <div class="phone-appbar">
+          <strong style="color:#fff; font-size:12.5px;">🌿 Alertas Forenses</strong>
+          <span class="pill pill-red" style="font-size:9px; padding:2px 7px;">3 ACTIVAS</span>
+        </div>
+        <div class="mock-card" style="border-color:rgba(239,68,68,0.6); background:rgba(239,68,68,0.08);">
+          <div style="font-weight:700; color:#fca5a5;">🔴 Intrusión Zona Roja</div>
+          <div style="font-size:10.5px; color:#cbd5e1; margin:3px 0;">Sujeto sin acreditación detectado en mesa de Microbiología.</div>
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-top:6px;">
+            <span style="font-size:9.5px; color:#94a3b8;">11:42 AM • Cámara 1</span>
+            <span class="pill pill-red" style="font-size:9px; padding:2px 6px;">Foto Capturada</span>
+          </div>
+        </div>
+        <div class="mock-card" style="border-color:rgba(245,158,11,0.5);">
+          <div style="font-weight:700; color:#fcd34d;">🟠 Oclusión ArUco ID-24</div>
+          <div style="font-size:10.5px; color:#cbd5e1; margin:3px 0;">Marcador oculto &gt; 3s. Caché ROI persistente activada (10 min).</div>
+        </div>
+        <div class="mock-card" style="background:#020617; border-color:rgba(6,182,212,0.5); text-align:center;">
+          <div style="font-size:9.5px; color:#67e8f9; font-weight:700; margin-bottom:6px;">EVIDENCIA FORENSE EN SERVIDOR</div>
+          <div style="height:78px; background:#1e293b; border-radius:6px; display:flex; flex-direction:column; align-items:center; justify-content:center; color:#cbd5e1; font-size:10.5px;">
+            <span>[ CAPTURA TAPO C200 ]</span>
+            <span style="color:#6ee7b7; font-size:9.5px;">Rostro Detectado (YuNet ONNX)</span>
+          </div>
+        </div>
+      `,
+      credencial: `
+        <div class="phone-appbar">
+          <strong style="color:#fff; font-size:12.5px;">🌿 Credencial Digital</strong>
+          <span class="pill pill-green" style="font-size:9px; padding:2px 7px;">ACTIVO</span>
+        </div>
+        <div class="mock-card" style="border-color:rgba(16,185,129,0.55); background:rgba(6,95,70,0.18); text-align:center;">
+          <div style="font-size:10px; color:#6ee7b7; font-weight:700;">AGROVISION E9 • IT TIZIMÍN</div>
+          <div style="width:54px; height:54px; border-radius:50%; background:#1e293b; border:2px solid #10b981; margin:10px auto; display:grid; place-items:center; font-size:24px;">👤</div>
+          <div style="font-weight:800; color:#fff; font-size:13px;">Russell Méndez Lugo</div>
+          <div style="font-family:monospace; color:#67e8f9; font-size:10px; margin-top:2px;">E9-AGRO-2026 • Biometría 128D</div>
+          <div style="font-size:10px; color:#cbd5e1; margin:6px 0;">Laboratorista / Investigador</div>
+          <div style="font-size:9px; color:#94a3b8; margin-bottom:5px;">ACREDITACIÓN DE ZONAS:</div>
+          <div style="display:flex; justify-content:center; gap:5px; flex-wrap:wrap;">
+            <span class="pill pill-green" style="font-size:9px; padding:2px 6px;">Verde ✓</span>
+            <span class="pill pill-amber" style="font-size:9px; padding:2px 6px;">Suelos ✓</span>
+            <span class="pill pill-red" style="font-size:9px; padding:2px 6px;">Microbio ✓</span>
+          </div>
+          <div style="margin-top:10px; padding:7px; background:rgba(0,0,0,0.45); border-radius:8px; font-family:monospace; font-size:10px; color:#fff;">
+            [ ▦▦ CÓDIGO FIDUCIARIO QR ▦▦ ]
+          </div>
+        </div>
+        <div class="mock-card" style="text-align:center; font-size:10.5px; color:#67e8f9;">
+          ⚙️ Servidor LAN: http://192.168.43.x:5000
+        </div>
+      `
+    };
+
+    function renderPhoneScreen(key) {
+      phoneScreen.innerHTML = screens[key] || screens.mando;
+      moduleButtons.forEach((b) => b.classList.toggle('active', b.dataset.screen === key));
+      phoneNavItems.forEach((n) => n.classList.toggle('active', n.dataset.screen === key));
+    }
+
+    moduleButtons.forEach((btn) => {
+      btn.addEventListener('click', () => renderPhoneScreen(btn.dataset.screen));
+    });
+
+    phoneNavItems.forEach((item) => {
+      item.addEventListener('click', () => renderPhoneScreen(item.dataset.screen));
+    });
+
+    renderPhoneScreen('mando');
+
+    // ================== CÓDIGO QR DINÁMICO Y COMPARTIR ==================
+    const currentUrl = window.location.href;
+    const currentUrlText = document.getElementById('currentUrlText');
+    const qrContainer = document.getElementById('qrcode');
+    const downloadQrBtn = document.getElementById('downloadQrBtn');
+    const copyUrlBtn = document.getElementById('copyUrlBtn');
+    const qrStatusNote = document.getElementById('qrStatusNote');
+    const toastEl = document.getElementById('toast');
+
+    currentUrlText.textContent = currentUrl;
+
+    function showToast(message) {
+      toastEl.textContent = message;
+      toastEl.classList.add('show');
+      clearTimeout(window.__toastTimer);
+      window.__toastTimer = setTimeout(() => {
+        toastEl.classList.remove('show');
+      }, 2600);
+    }
+
+    function initQRCode() {
+      if (typeof QRCode === 'undefined') {
+        qrContainer.innerHTML =
+          '<div style="color:#0f172a; font-size:13px; padding:16px; max-width:200px;">No se pudo cargar la librería QRCode.js. Verifica tu conexión a internet para generar el QR desde CDN.</div>';
+        downloadQrBtn.disabled = true;
+        downloadQrBtn.style.opacity = '0.55';
+        qrStatusNote.textContent = 'Sin conexión a CDN para generar el QR en este momento.';
+        return;
+      }
+
+      qrContainer.innerHTML = '';
+      new QRCode(qrContainer, {
+        text: currentUrl,
+        width: 210,
+        height: 210,
+        colorDark: '#0f172a',
+        colorLight: '#ffffff',
+        correctLevel: QRCode.CorrectLevel.H
+      });
+
+      if (window.location.protocol === 'file:') {
+        qrStatusNote.textContent =
+          'Modo archivo local detectado: el QR apunta a esta ruta local. Al publicarlo en GitHub Pages o servidor web, apuntará automáticamente a tu URL pública.';
+      }
+    }
+
+    downloadQrBtn.addEventListener('click', () => {
+      const qrCanvas = qrContainer.querySelector('canvas');
+      const qrImg = qrContainer.querySelector('img');
+
+      if (!qrCanvas && !qrImg) {
+        showToast('El código QR aún no está disponible');
+        return;
+      }
+
+      // Exporta un PNG nítido con margen blanco (quiet zone) para lectura confiable
+      const exportCanvas = document.createElement('canvas');
+      const size = 600;
+      const padding = 48;
+      exportCanvas.width = size;
+      exportCanvas.height = size + 54;
+
+      const ctx = exportCanvas.getContext('2d');
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, exportCanvas.width, exportCanvas.height);
+
+      const source = qrCanvas || qrImg;
+      const drawSize = size - padding * 2;
+      ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(source, padding, padding, drawSize, drawSize);
+
+      ctx.fillStyle = '#0f172a';
+      ctx.font = 'bold 22px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('AgroVision E9 — IT Tizimín', exportCanvas.width / 2, size + 24);
+
+      const link = document.createElement('a');
+      link.download = 'AgroVision_E9_QR.png';
+      link.href = exportCanvas.toDataURL('image/png');
+      link.click();
+      showToast('Código QR descargado como PNG');
+    });
+
+    copyUrlBtn.addEventListener('click', async () => {
+      try {
+        if (navigator.clipboard && window.isSecureContext) {
+          await navigator.clipboard.writeText(currentUrl);
+        } else {
+          const tempInput = document.createElement('textarea');
+          tempInput.value = currentUrl;
+          tempInput.setAttribute('readonly', '');
+          tempInput.style.position = 'absolute';
+          tempInput.style.left = '-9999px';
+          document.body.appendChild(tempInput);
+          tempInput.select();
+          document.execCommand('copy');
+          document.body.removeChild(tempInput);
+        }
+        showToast('¡Enlace copiado al portapapeles!');
+      } catch (err) {
+        showToast('No se pudo copiar automáticamente; copia el enlace desde el recuadro.');
+      }
+    });
+
+    initQRCode();
+  </script>
+</body>
+
+</html>
