@@ -1,6 +1,6 @@
 {
-    "name": "agrovision_e9",
-    "short_name": "agrovision_e9",
+    "name": "AgroVision",
+    "short_name": "AgroVision",
     "start_url": ".",
     "display": "standalone",
     "background_color": "#0175C2",

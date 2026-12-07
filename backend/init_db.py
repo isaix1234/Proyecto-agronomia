@@ -11,12 +11,31 @@ if str(raiz) not in sys.path:
 
 from sqlalchemy import inspect, text
 from backend.database import engine, Base, SessionLocal
-from backend.models.oltp_models import Rol, Usuario, Camara, BitacoraAcceso, Zona, AlertaSeguridad, Insumo, MovimientoInsumo
+from backend.models.oltp_models import Rol, Usuario, Camara, BitacoraAcceso, Zona, AlertaSeguridad, Insumo, MovimientoInsumo, ConfigAruco
 
 
 
 def sync_database():
     print("[*] Sincronizando esquema de base de datos con modelos ORM...")
+
+    if engine.dialect.name == "sqlite":
+        Base.metadata.create_all(bind=engine)
+        with engine.begin() as conn:
+            insp = inspect(conn)
+            if "usuarios" in insp.get_table_names():
+                cols_sqlite = [c["name"] for c in insp.get_columns("usuarios")]
+                if "password_hash" not in cols_sqlite:
+                    conn.execute(text("ALTER TABLE usuarios ADD COLUMN password_hash VARCHAR(255) NULL;"))
+                    print(" -> Columna password_hash agregada a usuarios (SQLite)")
+            if "bitacora_accesos" in insp.get_table_names():
+                cols_bit_sq = [c["name"] for c in insp.get_columns("bitacora_accesos")]
+                if "track_id" not in cols_bit_sq:
+                    conn.execute(text("ALTER TABLE bitacora_accesos ADD COLUMN track_id INTEGER NULL;"))
+                if "captura_path" not in cols_bit_sq:
+                    conn.execute(text("ALTER TABLE bitacora_accesos ADD COLUMN captura_path VARCHAR(255) NULL;"))
+        seed_roles_and_defaults()
+        print("[OK] Base de datos local SQLite sincronizada correctamente.")
+        return
 
     with engine.begin() as conn:
         # 1. Crear tabla roles si no existe
@@ -58,7 +77,10 @@ def sync_database():
             if "vector_facial" not in cols:
                 conn.execute(text("ALTER TABLE usuarios ADD COLUMN vector_facial TEXT NULL;"))
                 print(" -> Columna vector_facial agregada a usuarios")
-            if "password_hash" in cols:
+            if "password_hash" not in cols:
+                conn.execute(text("ALTER TABLE usuarios ADD COLUMN password_hash VARCHAR(255) NULL;"))
+                print(" -> Columna password_hash agregada a usuarios")
+            else:
                 conn.execute(text("ALTER TABLE usuarios ALTER COLUMN password_hash DROP NOT NULL;"))
             if "rol" in cols:
                 conn.execute(text("ALTER TABLE usuarios ALTER COLUMN rol DROP NOT NULL;"))
@@ -99,10 +121,17 @@ def sync_database():
                         id_camara INT REFERENCES camaras(id) ON DELETE CASCADE,
                         tipo_evento VARCHAR(30) NOT NULL,
                         fecha_hora TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
-                        nivel_confianza NUMERIC(5, 2) NULL
+                        nivel_confianza NUMERIC(5, 2) NULL,
+                        track_id INT NULL,
+                        captura_path VARCHAR(255) NULL
                     );
                 """))
                 print(" -> Tabla bitacora_accesos actualizada con el nuevo modelo.")
+            else:
+                if "track_id" not in cols_bit:
+                    conn.execute(text("ALTER TABLE bitacora_accesos ADD COLUMN track_id INT NULL;"))
+                if "captura_path" not in cols_bit:
+                    conn.execute(text("ALTER TABLE bitacora_accesos ADD COLUMN captura_path VARCHAR(255) NULL;"))
         else:
             conn.execute(text("""
                 CREATE TABLE bitacora_accesos (
@@ -111,7 +140,9 @@ def sync_database():
                     id_camara INT REFERENCES camaras(id) ON DELETE CASCADE,
                     tipo_evento VARCHAR(30) NOT NULL,
                     fecha_hora TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
-                    nivel_confianza NUMERIC(5, 2) NULL
+                    nivel_confianza NUMERIC(5, 2) NULL,
+                    track_id INT NULL,
+                    captura_path VARCHAR(255) NULL
                 );
             """))
 
@@ -264,17 +295,96 @@ def seed_roles_and_defaults():
                 camara.funcion = "ACCESO_PUERTA"
                 session.commit()
 
+        # Sembrar Cámara 2 Tapo C200 si no existe
+        camara2 = session.query(Camara).filter(
+            (Camara.id == 2) | (Camara.funcion == "SUPERVISION_LABORATORIO") | (Camara.ip_camara == "192.168.43.223")
+        ).first()
+        if not camara2:
+            camara2_default = Camara(
+                id=2,
+                nombre="Tapo C200 - Supervisión Mesas",
+                ip_camara="192.168.43.223",
+                puerto=554,
+                usuario_rtsp="laboratorio",
+                password_rtsp="56t78.89H",
+                tipo_stream="stream2",
+                ubicacion_zona="Amarilla_Suelos",
+                funcion="SUPERVISION_LABORATORIO",
+                activa=True
+            )
+            session.add(camara2_default)
+            session.commit()
+            print("[+] Cámara 2 Tapo C200 sembrada por defecto (Función: SUPERVISION_LABORATORIO).")
+        else:
+            # Asegurar que tenga las credenciales y nombre correctos
+            camara2.usuario_rtsp = "laboratorio"
+            camara2.password_rtsp = "56t78.89H"
+            camara2.activa = True
+            session.commit()
+
+        # Sembrar usuarios iniciales para demo y acceso móvil
+        seed_usuarios(session)
+
         # Sembrar Zonas delimitadas por ArUco si no existen
         seed_zonas(session)
 
         # Sembrar Insumos e Instrumentos iniciales si la tabla está vacía
         seed_insumos(session)
 
+        # Sembrar configuraciones iniciales de marcadores ArUco (IDs 1, 11, 21, 40)
+        seed_config_aruco(session)
+
     except Exception as e:
         session.rollback()
         print(f"[!] Error al sembrar datos: {e}")
     finally:
         session.close()
+
+
+def seed_config_aruco(session):
+    if session.query(ConfigAruco).count() > 0:
+        return
+    defaults = [
+        (1, "Mesa Teórica (Verde)", "Verde_Teoria", "#10b981", False, 10.0, 4.8, 1.15, 1.10),
+        (11, "Mesa Técnica Suelos / pH", "Amarilla_Suelos", "#f59e0b", False, 10.0, 4.8, 1.15, 1.10),
+        (21, "Cabina Bioseguridad (Roja)", "Roja_Microbiologia", "#ef4444", True, 10.0, 4.8, 1.15, 1.10),
+        (40, "Instrumental de Mesa", "Instrumental_Sensible", "#06b6d4", False, 3.5, 2.2, 1.0, 1.0),
+    ]
+    for mid, etiq, zcod, col, crit, med, esc, fw, fh in defaults:
+        session.add(ConfigAruco(
+            marker_id=mid,
+            etiqueta=etiq,
+            zona_codigo=zcod,
+            color_hex=col,
+            es_critica=crit,
+            medida_cm=med,
+            escala_zona=esc,
+            factor_ancho=fw,
+            factor_alto=fh,
+            activo=True,
+        ))
+    session.commit()
+    print("[+] Configuraciones iniciales de marcadores ArUco sembradas.")
+
+
+def seed_usuarios(session):
+    usuarios_base = [
+        ("ADMIN-001", "Administrador E9", "isaix1234@gmail.com", 1),
+        ("DOC-0107", "Dr. Docente Fitopatología", "docente@agronomia.e9", 2),
+        ("AGRO-2022-0101", "Alumno Agronomía E9", "alumno@agronomia.e9", 3),
+    ]
+    for mat, nom, cor, rol_id in usuarios_base:
+        u_exist = session.query(Usuario).filter((Usuario.matricula == mat) | (Usuario.correo == cor)).first()
+        if not u_exist:
+            nuevo_u = Usuario(
+                matricula=mat,
+                nombre_completo=nom,
+                correo=cor,
+                id_rol=rol_id,
+                activo=True
+            )
+            session.add(nuevo_u)
+    session.commit()
 
 
 def seed_zonas(session):

@@ -1,0 +1,129 @@
+id_dim_insumo,codigo_sku,nombre_insumo,tipo,temperatura_almacen,estado_caducidad,costo_unitario,total_cantidad_movimiento,total_costo_movimiento,total_consumo_practica,total_entradas_stock
+1,SIN-SKU,INSUMO DESCONOCIDO,DESCONOCIDO,Ambiente,VIGENTE,0.00,0.00,0.00,0,0
+2,INS-PH-040,Medidor de pH Digital Multiparámetro,INSTRUMENTO_DIGITAL,Ambiente,VIGENTE,0.00,7.00,0.00,1,2
+3,INS-BAL-041,Balanza Analítica de Humedad de Suelos,INSTRUMENTO_DIGITAL,Ambiente,VIGENTE,0.00,4.00,0.00,0,2
+4,INS-AGI-042,Agitador Magnético con Calefacción,INSTRUMENTO_DIGITAL,Ambiente,VIGENTE,0.00,13.20,0.00,1,2
+5,REA-H2SO4-01,Ácido Sulfúrico Concentrado 98% (Frasco),REACTIVO,Ambiente,CADUCADO,0.00,5074.00,0.00,0,3
+6,REA-NAOH-02,Hidróxido de Sodio en Lentejas,REACTIVO,Ambiente,CADUCADO,0.00,2400.00,0.00,0,2
+7,REA-ETOH-03,Alcohol Etílico al 96% Desnaturalizado,REACTIVO,Ambiente,VIGENTE,0.00,10013.80,0.00,0,3
+8,VID-MAT-250,Matraz Erlenmeyer Pyrex 250 ml,VIDRIERIA,Ambiente,VIGENTE,0.00,36.00,0.00,0,2
+9,VID-PROB-100,Probeta Graduada de Vidrio 100 ml,VIDRIERIA,Ambiente,VIGENTE,0.00,63.10,0.00,1,4
+10,INS-AGR-001,Ácido Sulfúrico Concentrado 98% P.A.,REACTIVO,Ambiente,VIGENTE,662.82,2.50,1657.05,0,1
+11,INS-AGR-002,Ácido Nítrico 65% Grado Analítico,REACTIVO,Ambiente,POR_VENCER,565.96,24.70,13979.21,0,2
+12,INS-AGR-003,Hidróxido de Sodio en Lentejas 99%,REACTIVO,Ambiente,VIGENTE,347.08,16.60,5761.53,2,1
+13,INS-AGR-004,Sulfato de Cobre Pentahidratado Agrícola,REACTIVO,Ambiente,VIGENTE,220.39,0.00,0.00,0,0
+14,INS-AGR-005,Nitrato de Amonio y Calcio Soluble,REACTIVO,Ambiente,VIGENTE,91.92,8.50,781.32,1,0
+15,INS-AGR-006,Reactivo de Bray para Fósforo Asimilable,REACTIVO,Ambiente,VIGENTE,780.35,11.40,8895.99,2,0
+16,INS-AGR-007,Solución Tampón Buffer pH 4.01,REACTIVO,Ambiente,VIGENTE,358.14,1.20,429.77,0,0
+17,INS-AGR-008,Solución Tampón Buffer pH 7.00,REACTIVO,Ambiente,VIGENTE,380.97,13.70,5219.29,3,0
+18,INS-AGR-009,Solución Tampón Buffer pH 10.01,REACTIVO,Ambiente,POR_VENCER,393.58,1.70,669.09,1,0
+19,INS-AGR-010,Reactivo de Nessler para Amonio,REACTIVO,Ambiente,POR_VENCER,976.59,26.50,25879.64,3,0
+20,INS-AGR-011,Reactivo de Fehling Solución A y B,REACTIVO,Ambiente,VIGENTE,481.03,16.40,7888.90,3,0
+21,INS-AGR-012,Yodo Lugol Concentrado Grado Histológico,REACTIVO,Ambiente,VIGENTE,360.49,15.60,5623.64,2,0
+22,INS-AGR-013,Sulfato de Zinc Heptahidratado Filiar,REACTIVO,Ambiente,VIGENTE,135.34,0.80,108.27,0,0
+23,INS-AGR-014,Quelato de Hierro EDDHA 6% Fe,REACTIVO,Ambiente,VIGENTE,541.08,8.70,4707.40,2,0
+24,INS-AGR-015,Ácido Bórico Cristalino 99.5%,REACTIVO,Ambiente,CADUCADO,226.32,11.80,2670.58,1,0
+25,INS-AGR-016,Molibdato de Sodio Dihidratado P.A.,REACTIVO,Ambiente,VIGENTE,1271.24,16.50,20975.46,1,1
+26,INS-AGR-017,Alcohol Etílico Desnaturalizado 96°,REACTIVO,Ambiente,VIGENTE,70.75,54.30,3841.73,1,1
+27,INS-AGR-018,Hipoclorito de Sodio al 6% Grado Laboratorio,REACTIVO,Ambiente,VIGENTE,46.44,16.30,756.97,1,1
+28,INS-AGR-019,Agua Desionizada y Desmineralizada,REACTIVO,Ambiente,VIGENTE,15.51,3.50,54.29,0,0
+29,INS-AGR-020,Solución de Conductividad 1413 µS/cm,REACTIVO,Ambiente,VIGENTE,447.26,0.00,0.00,0,0
+30,INS-AGR-021,Cloruro de Potasio 3M para Electrodos pH,REACTIVO,Ambiente,VIGENTE,473.85,49.00,23218.65,0,1
+31,INS-AGR-022,Acetato de Amonio 1N pH 7.0 (CIC Suelos),REACTIVO,Ambiente,VIGENTE,965.54,37.30,36014.64,0,1
+32,INS-AGR-023,Dicromato de Potasio P.A. (Materia Orgánica),REACTIVO,Ambiente,VIGENTE,1495.84,10.00,14958.40,3,0
+33,INS-AGR-024,Floroglucinol al 1% para Lignina,REACTIVO,Ambiente,VIGENTE,819.28,9.60,7865.09,1,0
+34,INS-AGR-025,Azul de Metileno Solución al 1%,REACTIVO,Ambiente,VIGENTE,178.70,35.30,6308.11,2,1
+35,INS-AGR-026,Agar Papa Dextrosa (PDA) Bioxon,MATERIAL_BIOLOGICO,Ambiente,VIGENTE,1471.75,1.50,2207.63,0,0
+36,INS-AGR-027,Agar Nutritivo Grado Microbiológico,MATERIAL_BIOLOGICO,Ambiente,VIGENTE,1477.58,0.00,0.00,0,0
+37,INS-AGR-028,Agar Rosa de Bengala con Cloranfenicol,MATERIAL_BIOLOGICO,Ambiente,VIGENTE,1856.30,0.00,0.00,0,0
+38,INS-AGR-029,Cepa Biofertilizante Trichoderma harzianum,MATERIAL_BIOLOGICO,4°C Refrigeración,POR_VENCER,683.73,39.70,27144.08,2,1
+39,INS-AGR-030,Cepa Antagonista Bacillus subtilis QST,MATERIAL_BIOLOGICO,4°C Refrigeración,CADUCADO,723.47,11.90,8609.30,2,0
+40,INS-AGR-031,Inóculo Micorrícico Glomus intraradices,MATERIAL_BIOLOGICO,Ambiente,VIGENTE,381.02,26.80,10211.34,2,1
+41,INS-AGR-032,Ácido Indolbutírico (AIB) Hormona Enraizador,MATERIAL_BIOLOGICO,4°C Refrigeración,VIGENTE,1305.27,0.00,0.00,0,0
+42,INS-AGR-033,Ácido Giberélico GA3 al 90% Pureza,MATERIAL_BIOLOGICO,4°C Refrigeración,VIGENTE,1091.06,35.60,38841.74,0,1
+43,INS-AGR-034,Bencilaminopurina (BAP) Citoquinina Pura,MATERIAL_BIOLOGICO,4°C Refrigeración,VIGENTE,1330.13,15.60,20750.03,0,1
+44,INS-AGR-035,Semilla Certificada Maíz Criollo Híbrido,MATERIAL_BIOLOGICO,Ambiente,VIGENTE,85.81,28.50,2445.59,1,1
+45,INS-AGR-036,Semilla Certificada Frijol Negro Jamapa,MATERIAL_BIOLOGICO,Ambiente,VIGENTE,101.84,57.40,5845.62,2,1
+46,INS-AGR-037,Semilla Certificada Tomate Saladette F1,MATERIAL_BIOLOGICO,Ambiente,VIGENTE,891.23,36.00,32084.28,2,1
+47,INS-AGR-038,Semilla Certificada Chile Serrano Tampiqueño,MATERIAL_BIOLOGICO,Ambiente,VIGENTE,699.88,8.30,5809.00,1,0
+48,INS-AGR-039,Sustrato Profesional Peat Moss Klasmann,MATERIAL_BIOLOGICO,Ambiente,VIGENTE,43.08,0.00,0.00,0,0
+49,INS-AGR-040,Perlita Agrícola Expandida Grado Medio,MATERIAL_BIOLOGICO,Ambiente,VIGENTE,39.56,20.80,822.84,2,0
+50,INS-AGR-041,Vermiculita Hortícola Grado Fino,MATERIAL_BIOLOGICO,Ambiente,CADUCADO,56.28,1.80,101.30,0,0
+51,INS-AGR-042,Cajas Petri Desechables Estériles 90x15 mm,MATERIAL_BIOLOGICO,Ambiente,VIGENTE,380.06,3.70,1406.22,1,0
+52,INS-AGR-043,Asas Bacteriológicas Calibradas 10 µL,MATERIAL_BIOLOGICO,Ambiente,VIGENTE,50.28,12.60,633.53,2,0
+53,INS-AGR-044,Bolsas para Autoclave con Cinta Testigo,MATERIAL_BIOLOGICO,Ambiente,CADUCADO,582.20,1.60,931.52,0,0
+54,INS-AGR-045,Conductímetro Portátil Hanna HI98304,INSTRUMENTO_DIGITAL,Ambiente,VIGENTE,3143.12,1.10,3457.43,1,0
+55,INS-AGR-046,Refractómetro Óptico Brix 0-32% ATC,INSTRUMENTO_DIGITAL,Ambiente,VIGENTE,1454.77,13.30,19348.44,0,1
+56,INS-AGR-047,Termohigrómetro Digital con Sonda Externa,INSTRUMENTO_DIGITAL,Ambiente,VIGENTE,881.46,2.60,2291.80,1,0
+57,INS-AGR-048,Luxómetro Digital con Sensor Fotosensible,INSTRUMENTO_DIGITAL,Ambiente,VIGENTE,1672.25,13.40,22408.15,1,0
+58,INS-AGR-049,Sensor Cuántico de Radiación PAR Apogee,INSTRUMENTO_DIGITAL,Ambiente,VIGENTE,15257.78,14.80,225815.14,2,0
+59,INS-AGR-050,Penetrómetro Digital de Frutos y Firmeza,INSTRUMENTO_DIGITAL,Ambiente,VIGENTE,5213.19,0.00,0.00,0,0
+60,INS-AGR-051,Colorímetro Medidor de Clorofila SPAD-502,INSTRUMENTO_DIGITAL,Ambiente,VIGENTE,37690.16,0.00,0.00,0,0
+61,INS-AGR-052,Medidor de Humedad de Grano Draminski GMD,INSTRUMENTO_DIGITAL,Ambiente,VIGENTE,22686.83,1.00,22686.83,0,0
+62,INS-AGR-053,Balanza Granataria Digital 0.01g Ohaus,INSTRUMENTO_DIGITAL,Ambiente,VIGENTE,7058.00,19.10,134807.80,0,1
+63,INS-AGR-054,Agitador Magnético con Calefacción 380°C,INSTRUMENTO_DIGITAL,Ambiente,VIGENTE,7834.88,8.80,68946.95,1,0
+64,INS-AGR-055,Centrífuga Clínica Digital 4000 RPM,INSTRUMENTO_DIGITAL,Ambiente,VIGENTE,11165.75,0.00,0.00,0,0
+65,INS-AGR-056,Microscopio Binocular Óptico 1000x LED,INSTRUMENTO_DIGITAL,Ambiente,VIGENTE,15123.24,4.10,62005.28,0,0
+66,INS-AGR-057,Estereomicroscopio Trilocular con Zoom,INSTRUMENTO_DIGITAL,Ambiente,VIGENTE,20711.64,28.60,592352.90,2,1
+67,INS-AGR-058,Termómetro Infrarrojo Láser Fluke 62 Max,INSTRUMENTO_DIGITAL,Ambiente,VIGENTE,3293.73,13.30,43806.61,0,1
+68,INS-AGR-059,Bomba Dosificadora Peristáltica 100 ml/min,INSTRUMENTO_DIGITAL,Ambiente,VIGENTE,5080.52,0.00,0.00,0,0
+69,INS-AGR-060,Tamizadora Eléctrica para Textura de Suelos,INSTRUMENTO_DIGITAL,Ambiente,VIGENTE,17051.46,4.80,81847.01,1,0
+70,INS-AGR-061,Mufla Digital de Alta Temperatura 1200°C,INSTRUMENTO_DIGITAL,Ambiente,VIGENTE,30319.44,15.90,482079.09,2,0
+71,INS-AGR-062,Extractor Soxhlet para Grasas en Semillas,INSTRUMENTO_DIGITAL,Ambiente,VIGENTE,13689.17,0.00,0.00,0,0
+72,INS-AGR-063,Probeta Graduada de Vidrio Borosilicato 100 ml,VIDRIERIA,Ambiente,VIGENTE,167.37,10.30,1723.91,1,0
+73,INS-AGR-064,Probeta Graduada de Vidrio Borosilicato 500 ml,VIDRIERIA,Ambiente,VIGENTE,323.49,1.20,388.19,0,0
+74,INS-AGR-065,Matraz Erlenmeyer Boca Angosta 250 ml,VIDRIERIA,Ambiente,VIGENTE,117.13,22.50,2635.42,1,1
+75,INS-AGR-066,Matraz Erlenmeyer Boca Angosta 500 ml,VIDRIERIA,Ambiente,VIGENTE,172.93,57.60,9960.78,2,1
+76,INS-AGR-067,Vaso de Precipitados Griffin 250 ml,VIDRIERIA,Ambiente,VIGENTE,118.01,11.50,1357.12,2,0
+77,INS-AGR-068,Vaso de Precipitados Griffin 600 ml,VIDRIERIA,Ambiente,VIGENTE,144.96,0.00,0.00,0,0
+78,INS-AGR-069,Pipeta Volumétrica de Vidrio 5 ml Clase A,VIDRIERIA,Ambiente,VIGENTE,107.17,16.70,1789.73,2,0
+79,INS-AGR-070,Pipeta Volumétrica de Vidrio 10 ml Clase A,VIDRIERIA,Ambiente,VIGENTE,132.17,11.00,1453.87,1,0
+80,INS-AGR-071,Pipeta Volumétrica de Vidrio 25 ml Clase A,VIDRIERIA,Ambiente,VIGENTE,208.33,7.80,1624.97,2,0
+81,INS-AGR-072,Bureta Graduada con Llave de Teflón 50 ml,VIDRIERIA,Ambiente,VIGENTE,580.44,0.00,0.00,0,0
+82,INS-AGR-073,Embudo de Vidrio Vástago Largo 75 mm,VIDRIERIA,Ambiente,VIGENTE,99.96,0.00,0.00,0,0
+83,INS-AGR-074,Embudo Büchner de Porcelana 90 mm,VIDRIERIA,Ambiente,VIGENTE,398.21,10.50,4181.20,1,0
+84,INS-AGR-075,Kitasato para Filtración al Vacío 1000 ml,VIDRIERIA,Ambiente,VIGENTE,422.87,0.00,0.00,0,0
+85,INS-AGR-076,Desecador de Vidrio con Placa de Porcelana,VIDRIERIA,Ambiente,VIGENTE,2871.08,18.30,52540.76,2,0
+86,INS-AGR-077,Frasco Gotero Ámbar con Pipeta 60 ml,VIDRIERIA,Ambiente,VIGENTE,44.68,7.70,344.03,2,0
+87,INS-AGR-078,Cápsula de Porcelana Fondo Plano 100 ml,VIDRIERIA,Ambiente,VIGENTE,110.29,15.70,1731.55,1,1
+88,INS-AGR-079,Crisol de Porcelana con Tapa 30 ml,VIDRIERIA,Ambiente,VIGENTE,124.16,0.00,0.00,0,0
+89,INS-AGR-080,Mortero de Ágata con Mano 75 mm,VIDRIERIA,Ambiente,VIGENTE,1784.80,1.50,2677.20,1,0
+90,INS-AGR-081,Tubos de Ensayo 16x150 mm Vidrio Neutro,VIDRIERIA,Ambiente,VIGENTE,292.54,8.90,2603.61,1,0
+91,INS-AGR-082,Gradilla Metálica para 40 Tubos de Ensayo,VIDRIERIA,Ambiente,VIGENTE,227.35,0.00,0.00,0,0
+92,INS-AGR-083,Portaobjetos y Cubreobjetos para Microscopio,VIDRIERIA,Ambiente,VIGENTE,170.58,43.70,7454.35,1,2
+93,INS-AGR-084,Varilla de Agitación de Vidrio 20 cm,VIDRIERIA,Ambiente,VIGENTE,23.80,1.60,38.08,0,0
+94,INS-AGR-085,Pinzas para Crisol de Acero Inoxidable,VIDRIERIA,Ambiente,VIGENTE,176.78,42.60,7530.83,2,1
+95,INS-AGR-086,Soporte Universal con Nuez y Pinza,VIDRIERIA,Ambiente,VIGENTE,421.45,12.00,5057.40,2,0
+96,INS-AGR-087,Piseta Plástica de Polietileno 500 ml (Grado Técnico Lote-2),VIDRIERIA,Ambiente,VIGENTE,63.03,16.00,1008.48,2,0
+97,INS-AGR-088,Ácido Sulfúrico Concentrado 98% P.A. (Grado Técnico Lote-2),REACTIVO,Ambiente,VIGENTE,654.14,5.40,3532.36,1,0
+98,INS-AGR-089,Ácido Nítrico 65% Grado Analítico (Grado Técnico Lote-2),REACTIVO,Ambiente,VIGENTE,607.58,0.00,0.00,0,0
+99,INS-AGR-090,Hidróxido de Sodio en Lentejas 99% (Grado Técnico Lote-2),REACTIVO,Ambiente,VIGENTE,261.32,2.20,574.90,1,0
+100,INS-AGR-091,Sulfato de Cobre Pentahidratado Agrícola (Grado Técnico Lote-2),REACTIVO,Ambiente,VIGENTE,240.58,79.10,19029.88,4,1
+101,INS-AGR-092,Nitrato de Amonio y Calcio Soluble (Grado Técnico Lote-2),REACTIVO,Ambiente,VIGENTE,79.04,12.00,948.48,1,0
+102,INS-AGR-093,Reactivo de Bray para Fósforo Asimilable (Grado Técnico Lote-2),REACTIVO,Ambiente,VIGENTE,1006.50,0.00,0.00,0,0
+103,INS-AGR-094,Solución Tampón Buffer pH 4.01 (Grado Técnico Lote-2),REACTIVO,Ambiente,VIGENTE,372.84,3.00,1118.52,0,0
+104,INS-AGR-095,Solución Tampón Buffer pH 7.00 (Grado Técnico Lote-2),REACTIVO,Ambiente,VIGENTE,385.18,15.30,5893.25,0,2
+105,INS-AGR-096,Solución Tampón Buffer pH 10.01 (Grado Técnico Lote-2),REACTIVO,Ambiente,VIGENTE,368.31,2.70,994.44,1,0
+106,INS-AGR-097,Reactivo de Nessler para Amonio (Grado Técnico Lote-2),REACTIVO,Ambiente,POR_VENCER,983.26,24.30,23893.22,0,1
+107,INS-AGR-098,Reactivo de Fehling Solución A y B (Grado Técnico Lote-2),REACTIVO,Ambiente,VIGENTE,451.30,19.90,8980.87,2,0
+108,INS-AGR-099,Yodo Lugol Concentrado Grado Histológico (Grado Técnico Lote-2),REACTIVO,Ambiente,VIGENTE,346.78,0.00,0.00,0,0
+109,INS-AGR-100,Sulfato de Zinc Heptahidratado Filiar (Grado Técnico Lote-2),REACTIVO,Ambiente,VIGENTE,158.23,0.00,0.00,0,0
+110,INS-AGR-101,Quelato de Hierro EDDHA 6% Fe (Grado Técnico Lote-2),REACTIVO,Ambiente,VIGENTE,515.68,12.00,6188.16,2,0
+111,INS-AGR-102,Ácido Bórico Cristalino 99.5% (Grado Técnico Lote-2),REACTIVO,Ambiente,VIGENTE,252.93,0.00,0.00,0,0
+112,INS-AGR-103,Molibdato de Sodio Dihidratado P.A. (Grado Técnico Lote-2),REACTIVO,Ambiente,CADUCADO,1289.85,33.60,43338.97,1,1
+113,INS-AGR-104,Alcohol Etílico Desnaturalizado 96° (Grado Técnico Lote-2),REACTIVO,Ambiente,VIGENTE,67.06,0.00,0.00,0,0
+114,INS-AGR-105,Hipoclorito de Sodio al 6% Grado Laboratorio (Grado Técnico Lote-2),REACTIVO,Ambiente,VIGENTE,51.87,76.60,3973.24,4,1
+115,INS-AGR-106,Agua Desionizada y Desmineralizada (Grado Técnico Lote-2),REACTIVO,Ambiente,CADUCADO,17.46,0.00,0.00,0,0
+116,INS-AGR-107,Solución de Conductividad 1413 µS/cm (Grado Técnico Lote-2),REACTIVO,Ambiente,VIGENTE,408.88,24.10,9854.00,1,1
+117,INS-AGR-108,Cloruro de Potasio 3M para Electrodos pH (Grado Técnico Lote-2),REACTIVO,Ambiente,POR_VENCER,488.98,9.80,4792.00,1,0
+118,INS-AGR-109,Acetato de Amonio 1N pH 7.0 (CIC Suelos) (Grado Técnico Lote-2),REACTIVO,Ambiente,VIGENTE,887.15,7.20,6387.48,1,0
+119,INS-AGR-110,Dicromato de Potasio P.A. (Materia Orgánica) (Grado Técnico Lote-2),REACTIVO,Ambiente,VIGENTE,1465.43,41.50,60815.35,3,1
+120,REACT-TEST-1793899280,Acido Clorhidrico 37%,REACTIVO,Ambiente,VIGENTE,0.00,0.00,0.00,0,0
+121,REACT-AGRO-797,Ácido Borico Demo Rus,REACTIVO,Ambiente,POR_VENCER,0.00,5.00,0.00,0,1
+122,REACT-AGRO-342754,sulfuro de potasio,REACTIVO,Ambiente,VIGENTE,0.00,1.00,0.00,0,1
+123,REACT-AGRO-011,oxido de zinc,REACTIVO,Ambiente,VIGENTE,0.00,1.00,0.00,0,1
+124,REACT-AGRO-0111,oxido de zinc,REACTIVO,Ambiente,VIGENTE,0.00,1.00,0.00,0,1
+125,REACT-AGRO-0000,ácido clorhidrico,REACTIVO,Ambiente,VIGENTE,0.00,1.00,0.00,0,1
+126,REACT-AGRO-300,fertilizante,REACTIVO,Ambiente,VIGENTE,0.00,1.00,0.00,0,1
+127,REACT-AGRO-4537,oxigenada potasio,REACTIVO,Ambiente,VIGENTE,0.00,0.00,0.00,0,0
+128,REACT-AGRO-5326,oxígeno de potasio,REACTIVO,Ambiente,VIGENTE,0.00,5.00,0.00,0,1

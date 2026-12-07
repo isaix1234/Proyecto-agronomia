@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
-/// Sistema de diseño y temas visuales para AgroVision E9
+/// Sistema de diseño y temas visuales para AgroVision
 /// Inspirado fielmente en el panel web administrativo con estética Dark Glassmorphism.
 class AppTheme {
   // Paleta de colores primarios (Verde Agro / Esmeralda)

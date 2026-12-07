@@ -7,7 +7,9 @@ Levanta el servidor web en 0.0.0.0:5000 para acceso desde PC y dispositivos móv
 """
 
 import sys
+import json
 import socket
+import threading
 from pathlib import Path
 
 # Configurar sys.path con la raíz del proyecto para importaciones limpias
@@ -20,9 +22,10 @@ from flask_cors import CORS
 
 from backend.database import engine, Base
 from backend.init_db import sync_database
-from backend.routes.api_routes import api_bp, sincronizar_rostros_en_memoria
+from backend.routes.api_routes import api_bp, sincronizar_rostros_en_memoria, sincronizar_config_aruco_en_memoria
 from backend.routes.aruco_generator import aruco_bp
 from backend.routes.insumos_routes import insumos_bp
+from backend.services.sync_service import iniciar_demonio_hibrido
 
 
 
@@ -40,6 +43,56 @@ def obtener_ip_local() -> str:
         return "127.0.0.1"
 
 
+_hilo_udp_discovery = None
+
+
+def iniciar_descubrimiento_udp(puerto_http: int = 5000, puerto_udp: int = 5005) -> None:
+    """
+    Hilo demonio UDP en 0.0.0.0:5005 para auto-descubrimiento instantáneo (<100ms)
+    desde celulares y tabletas en la misma red Wi-Fi / LAN.
+    """
+    global _hilo_udp_discovery
+    if _hilo_udp_discovery is not None and _hilo_udp_discovery.is_alive():
+        return
+
+    def _responder_udp():
+        sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        try:
+            sock.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
+        except Exception:
+            pass
+        try:
+            sock.bind(("0.0.0.0", puerto_udp))
+            print(f"[*] [AUTO-DISCOVERY] Escuchando paquetes UDP en puerto {puerto_udp}...")
+            while True:
+                try:
+                    data, addr = sock.recvfrom(1024)
+                    msg = data.decode("utf-8", errors="ignore").strip()
+                    if msg.startswith("AGROVISION_DISCOVER"):
+                        ip_local = obtener_ip_local()
+                        respuesta = json.dumps({
+                            "success": True,
+                            "service": "AgroVision",
+                            "ip": ip_local,
+                            "port": puerto_http,
+                            "url": f"http://{ip_local}:{puerto_http}"
+                        }).encode("utf-8")
+                        sock.sendto(respuesta, addr)
+                except Exception:
+                    pass
+        except Exception as e:
+            print(f"[!] [AUTO-DISCOVERY] No se pudo abrir UDP {puerto_udp}: {e}")
+        finally:
+            try:
+                sock.close()
+            except Exception:
+                pass
+
+    _hilo_udp_discovery = threading.Thread(target=_responder_udp, daemon=True, name="UDPDiscovery")
+    _hilo_udp_discovery.start()
+
+
 def create_app() -> Flask:
     """Fábrica de la aplicación Flask."""
     app = Flask(
@@ -50,7 +103,7 @@ def create_app() -> Flask:
 
     # Configuración general
     app.config["SECRET_KEY"] = "agronomia_e9_secret_key_2026_biosecurity"
-    app.config["MAX_CONTENT_LENGTH"] = 16 * 1024 * 1024  # 16 MB max upload
+    app.config["MAX_CONTENT_LENGTH"] = 48 * 1024 * 1024  # 48 MB max upload (soporta ráfagas de 18 fotos)
 
     # Habilitar CORS para integración móvil (Flutter) o clientes externos
     CORS(app, resources={r"/api/*": {"origins": "*"}})
@@ -59,6 +112,7 @@ def create_app() -> Flask:
     try:
         sync_database()
         sincronizar_rostros_en_memoria()
+        sincronizar_config_aruco_en_memoria()
     except Exception as e:
         print(f"[!] Advertencia al sincronizar base de datos o biometría: {e}")
 
@@ -66,6 +120,12 @@ def create_app() -> Flask:
     app.register_blueprint(api_bp)
     app.register_blueprint(aruco_bp)
     app.register_blueprint(insumos_bp)
+
+    # Iniciar demonio de sincronización híbrida (Edge Local <-> Nube Supabase)
+    iniciar_demonio_hibrido()
+
+    # Iniciar respondedor UDP de auto-descubrimiento en LAN
+    iniciar_descubrimiento_udp(puerto_http=5000, puerto_udp=5005)
 
 
     # Rutas frontend
@@ -80,12 +140,18 @@ def create_app() -> Flask:
         ip = obtener_ip_local()
         return jsonify({
             "success": True,
-            "sistema": "Plataforma de Bioseguridad y Monitoreo — Laboratorio Agronomía (E9)",
+            "sistema": "Plataforma de Bioseguridad y Monitoreo — Laboratorio Agronomía (AgroVision)",
             "ip_local": ip,
             "url_pc": "http://localhost:5000",
             "url_movil": f"http://{ip}:5000",
             "puerto": 5000
         })
+
+    @app.errorhandler(Exception)
+    def handle_global_exception(e):
+        import traceback
+        traceback.print_exc()
+        return jsonify({"success": False, "error": str(e), "traceback": traceback.format_exc()}), 500
 
     return app
 

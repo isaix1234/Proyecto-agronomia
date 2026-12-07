@@ -1,4 +1,4 @@
-/// Modelo de datos para alertas perimetrales e intrusiones en laboratorio
+/// Modelo de datos para alertas perimetrales e intrusiones en laboratorio (HU6, HU7)
 class Alerta {
   final int id;
   final String severidad; // CRITICA, ALTA, MEDIA, BAJA
@@ -30,16 +30,21 @@ class Alerta {
       ts = DateTime.now();
     }
 
+    final evRaw = json['evidencia_fotografica_url'] ??
+        json['evidencia_foto_path'] ??
+        json['foto_evidencia'] ??
+        json['evidencia_url'];
+
     return Alerta(
       id: json['id'] is int ? json['id'] : int.tryParse('${json['id']}') ?? 0,
       severidad: (json['nivel_severidad'] ?? json['severidad'] ?? 'MEDIA').toString().toUpperCase(),
       tipoAlerta: (json['tipo_alerta'] ?? 'INTRUSION').toString(),
       descripcion: (json['descripcion'] ?? json['mensaje'] ?? 'Alerta perimetral registrada').toString(),
-      camaraNombre: json['camara_nombre']?.toString() ?? json['cam_id']?.toString(),
-      zonaNombre: json['zona_nombre']?.toString() ?? json['zona']?.toString(),
+      camaraNombre: json['camara_nombre']?.toString() ?? json['cam_id']?.toString() ?? 'CAM_02_AREAS',
+      zonaNombre: json['zona_nombre']?.toString() ?? json['zona']?.toString() ?? 'Zona Roja',
       timestamp: ts,
       resuelta: json['resuelta'] == true,
-      evidenciaUrl: json['evidencia_fotografica_url']?.toString(),
+      evidenciaUrl: evRaw?.toString(),
     );
   }
 }

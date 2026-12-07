@@ -3,9 +3,10 @@ import '../models/usuario.dart';
 import '../services/api_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/glass_card.dart';
+import '../widgets/biometric_scanner_widget.dart';
 import '../main.dart';
 
-/// Pantalla de Inicio de Sesión y Autenticación Institucional para AgroVision E9
+/// Pantalla de Inicio de Sesión y Autenticación Institucional para AgroVision
 /// Valida el perfil y aplica control de acceso basado en roles (RBAC):
 /// - Alumnos: Acceso restringido únicamente al Aforo del Laboratorio y su Credencial Personal.
 /// - Administradores y Docentes: Acceso irrestricto a todas las herramientas (Cámaras PTZ, Insumos, Alertas).
@@ -18,11 +19,24 @@ class LoginScreen extends StatefulWidget {
 
 class _LoginScreenState extends State<LoginScreen> {
   final ApiService _api = ApiService();
-  final _identificadorCtrl = TextEditingController(text: 'AGRO-2022-0101');
-  final _passwordCtrl = TextEditingController(text: 'agro2026');
+  final _identificadorCtrl = TextEditingController();
+  final _passwordCtrl = TextEditingController();
   bool _obscurePassword = true;
   bool _isLoading = false;
   String? _errorMessage;
+
+  @override
+  void initState() {
+    super.initState();
+    _iniciarAutoDescubrimiento();
+  }
+
+  Future<void> _iniciarAutoDescubrimiento() async {
+    await _api.descubrirServidor();
+    if (mounted) {
+      setState(() {});
+    }
+  }
 
   @override
   void dispose() {
@@ -109,16 +123,6 @@ class _LoginScreenState extends State<LoginScreen> {
     }
   }
 
-  void _seleccionarPerfilRapido({
-    required String identificador,
-    required String password,
-    required String rolNombre,
-  }) {
-    _identificadorCtrl.text = identificador;
-    _passwordCtrl.text = password;
-    _ejecutarLogin(identificador, password);
-  }
-
   void _abrirAjustesServidor() {
     final ipCtrl = TextEditingController(text: _api.baseUrl);
     showDialog(
@@ -152,8 +156,34 @@ class _LoginScreenState extends State<LoginScreen> {
                 filled: true,
                 fillColor: AppTheme.surfaceElevated,
                 border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
-                hintText: 'http://192.168.0.52:5000',
+                hintText: 'http://192.168.43.175:5000',
               ),
+            ),
+            const SizedBox(height: 10),
+            OutlinedButton.icon(
+              style: OutlinedButton.styleFrom(
+                foregroundColor: AppTheme.agroPrimary,
+                side: const BorderSide(color: AppTheme.agroPrimary),
+              ),
+              onPressed: () async {
+                final found = await _api.descubrirServidor(forzar: true);
+                if (found != null) {
+                  ipCtrl.text = found;
+                  if (ctx.mounted) {
+                    ScaffoldMessenger.of(ctx).showSnackBar(
+                      SnackBar(content: Text('Servidor detectado en: $found')),
+                    );
+                  }
+                } else {
+                  if (ctx.mounted) {
+                    ScaffoldMessenger.of(ctx).showSnackBar(
+                      const SnackBar(content: Text('Búsqueda finalizada. No se detectó otro servidor en la subred.')),
+                    );
+                  }
+                }
+              },
+              icon: const Icon(Icons.wifi_find_rounded, size: 18),
+              label: const Text('Auto-detectar en la red'),
             ),
           ],
         ),
@@ -195,30 +225,39 @@ class _LoginScreenState extends State<LoginScreen> {
                   // Logo e Identidad Visual del Sistema
                   Center(
                     child: Container(
-                      width: 72,
-                      height: 72,
+                      width: 112,
+                      height: 112,
                       decoration: BoxDecoration(
-                        gradient: const LinearGradient(
-                          colors: [AppTheme.agroPrimary, AppTheme.agroAccent],
-                          begin: Alignment.topLeft,
-                          end: Alignment.bottomRight,
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(28),
+                        border: Border.all(
+                          color: AppTheme.agroPrimary.withOpacity(0.35),
+                          width: 2,
                         ),
-                        borderRadius: BorderRadius.circular(20),
                         boxShadow: [
                           BoxShadow(
-                            color: AppTheme.agroPrimary.withOpacity(0.35),
-                            blurRadius: 20,
+                            color: AppTheme.agroPrimary.withOpacity(0.28),
+                            blurRadius: 22,
                             offset: const Offset(0, 8),
                           ),
                         ],
                       ),
-                      child: const Icon(Icons.eco_rounded, color: Colors.white, size: 40),
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(26),
+                        child: Padding(
+                          padding: const EdgeInsets.all(6),
+                          child: Image.asset(
+                            'assets/images/logo_agrovision.png',
+                            fit: BoxFit.contain,
+                          ),
+                        ),
+                      ),
                     ),
                   ),
                   const SizedBox(height: 20),
 
                   const Text(
-                    'AGROVISION E9',
+                    'AGROVISION',
                     textAlign: TextAlign.center,
                     style: TextStyle(
                       fontSize: 24,
@@ -384,85 +423,127 @@ class _LoginScreenState extends State<LoginScreen> {
                                   ),
                           ),
                         ),
+                        const SizedBox(height: 16),
+
+                        // Separador Estudiantil
+                        const Row(
+                          children: [
+                            Expanded(child: Divider(color: AppTheme.borderSubtle)),
+                            Padding(
+                              padding: EdgeInsets.symmetric(horizontal: 10),
+                              child: Text(
+                                '¿ERES NUEVO ALUMNO?',
+                                style: TextStyle(
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.w800,
+                                  color: Colors.white38,
+                                  letterSpacing: 1.0,
+                                ),
+                              ),
+                            ),
+                            Expanded(child: Divider(color: AppTheme.borderSubtle)),
+                          ],
+                        ),
+                        const SizedBox(height: 14),
+
+                        // Botón de Auto-registro para Alumnos con Escaneo Facial Bancario
+                        SizedBox(
+                          width: double.infinity,
+                          height: 46,
+                          child: OutlinedButton.icon(
+                            onPressed: _isLoading ? null : _abrirModalRegistroAlumno,
+                            icon: const Icon(Icons.face_retouching_natural_rounded, color: AppTheme.agroCyan, size: 20),
+                            label: const Text(
+                              'Crear cuenta y escanear rostro',
+                              style: TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w700,
+                                color: AppTheme.agroCyan,
+                              ),
+                            ),
+                            style: OutlinedButton.styleFrom(
+                              side: const BorderSide(color: AppTheme.agroCyan, width: 1.3),
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                              backgroundColor: AppTheme.agroCyan.withValues(alpha: 0.08),
+                            ),
+                          ),
+                        ),
                       ],
                     ),
                   ),
-                  const SizedBox(height: 24),
+                  const SizedBox(height: 20),
 
-                  // Accesos Rápidos para Evaluación y Demostración por Rol
-                  const Text(
-                    'ACCESO RÁPIDO PARA EVALUACIÓN POR ROL',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w700,
-                      color: Color(0xFF64748B),
-                      letterSpacing: 1.0,
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-
-                  Row(
-                    children: [
-                      // Perfil Alumno
-                      Expanded(
-                        child: _buildRoleButton(
-                          title: 'Alumno',
-                          subtitle: 'Solo Lab. y Credencial',
-                          icon: Icons.school_rounded,
-                          color: AppTheme.agroCyan,
-                          onTap: () => _seleccionarPerfilRapido(
-                            identificador: 'AGRO-2022-0101',
-                            password: 'agro2026',
-                            rolNombre: 'Alumno Agronomía',
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-
-                      // Perfil Docente
-                      Expanded(
-                        child: _buildRoleButton(
-                          title: 'Docente',
-                          subtitle: 'Acceso Total',
-                          icon: Icons.cast_for_education_rounded,
-                          color: const Color(0xFFF59E0B),
-                          onTap: () => _seleccionarPerfilRapido(
-                            identificador: 'DOC-0107',
-                            password: 'agro2026',
-                            rolNombre: 'Docente Fitopatología',
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-
-                      // Perfil Administrador
-                      Expanded(
-                        child: _buildRoleButton(
-                          title: 'Admin',
-                          subtitle: 'Acceso Total',
-                          icon: Icons.admin_panel_settings_rounded,
-                          color: AppTheme.agroPrimary,
-                          onTap: () => _seleccionarPerfilRapido(
-                            identificador: 'isaix1234@gmail.com',
-                            password: 'agro2026',
-                            rolNombre: 'Administrador',
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 24),
-
-                  // Botón de Configuración de Servidor
+                  // Indicador Dinámico de Conexión al Servidor (Live State)
                   Center(
-                    child: TextButton.icon(
-                      onPressed: _abrirAjustesServidor,
-                      icon: const Icon(Icons.settings_ethernet_rounded, size: 16, color: Colors.white38),
-                      label: Text(
-                        'Servidor: ${_api.baseUrl}',
-                        style: const TextStyle(fontSize: 11, color: Colors.white38),
-                      ),
+                    child: ValueListenableBuilder<bool>(
+                      valueListenable: _api.buscandoNotifier,
+                      builder: (context, buscando, _) {
+                        return ValueListenableBuilder<bool>(
+                          valueListenable: _api.conectadoNotifier,
+                          builder: (context, conectado, _) {
+                            return ValueListenableBuilder<String>(
+                              valueListenable: _api.baseUrlNotifier,
+                              builder: (context, url, _) {
+                                final Color dotColor = buscando
+                                    ? AppTheme.warningAmber
+                                    : (conectado ? AppTheme.agroPrimary : AppTheme.dangerRed);
+                                return InkWell(
+                                  onTap: _abrirAjustesServidor,
+                                  borderRadius: BorderRadius.circular(20),
+                                  child: Container(
+                                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                                    decoration: BoxDecoration(
+                                      color: AppTheme.surfaceElevated,
+                                      borderRadius: BorderRadius.circular(20),
+                                      border: Border.all(
+                                        color: dotColor.withValues(alpha: 0.45),
+                                      ),
+                                    ),
+                                    child: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        if (buscando)
+                                          const SizedBox(
+                                            width: 10,
+                                            height: 10,
+                                            child: CircularProgressIndicator(
+                                              strokeWidth: 1.8,
+                                              color: AppTheme.warningAmber,
+                                            ),
+                                          )
+                                        else
+                                          Container(
+                                            width: 8,
+                                            height: 8,
+                                            decoration: BoxDecoration(
+                                              color: dotColor,
+                                              shape: BoxShape.circle,
+                                            ),
+                                          ),
+                                        const SizedBox(width: 8),
+                                        Text(
+                                          buscando
+                                              ? 'Buscando servidor en la red...'
+                                              : (conectado
+                                                  ? 'Conectado: $url'
+                                                  : 'Sin conexión ($url)'),
+                                          style: const TextStyle(
+                                            fontSize: 11.5,
+                                            color: Colors.white70,
+                                            fontWeight: FontWeight.w600,
+                                          ),
+                                        ),
+                                        const SizedBox(width: 6),
+                                        const Icon(Icons.tune_rounded, size: 14, color: AppTheme.agroPrimary),
+                                      ],
+                                    ),
+                                  ),
+                                );
+                              },
+                            );
+                          },
+                        );
+                      },
                     ),
                   ),
                 ],
@@ -474,49 +555,341 @@ class _LoginScreenState extends State<LoginScreen> {
     );
   }
 
-  Widget _buildRoleButton({
-    required String title,
-    required String subtitle,
-    required IconData icon,
-    required Color color,
-    required VoidCallback onTap,
-  }) {
-    return InkWell(
-      onTap: _isLoading ? null : onTap,
-      borderRadius: BorderRadius.circular(12),
-      child: Container(
-        padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 8),
-        decoration: BoxDecoration(
-          color: color.withOpacity(0.08),
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: color.withOpacity(0.35)),
-        ),
-        child: Column(
-          children: [
-            Icon(icon, color: color, size: 22),
-            const SizedBox(height: 6),
-            Text(
-              title,
-              style: TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.w700,
-                color: color,
-              ),
-            ),
-            const SizedBox(height: 2),
-            Text(
-              subtitle,
-              textAlign: TextAlign.center,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                fontSize: 9,
-                color: Colors.white54,
-              ),
-            ),
-          ],
-        ),
+  void _abrirModalRegistroAlumno() {
+    final nombreCtrl = TextEditingController();
+    final matriculaCtrl = TextEditingController();
+    final correoCtrl = TextEditingController();
+    final passCtrl = TextEditingController();
+    final confirmPassCtrl = TextEditingController();
+    bool obscurePass = true;
+    bool obscureConfirm = true;
+    String? fotoBase64Capturada;
+    List<String>? fotosBurstBase64;
+    final scannerResetNotifier = ValueNotifier<String?>(null);
+    bool isSaving = false;
+
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: AppTheme.surfaceDark,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
+      builder: (ctx) {
+        return StatefulBuilder(
+          builder: (modalCtx, setModalState) {
+            return Padding(
+              padding: EdgeInsets.only(
+                left: 18,
+                right: 18,
+                top: 18,
+                bottom: MediaQuery.of(modalCtx).viewInsets.bottom + 20,
+              ),
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    // Encabezado
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        const Row(
+                          children: [
+                            Icon(Icons.school_rounded, color: AppTheme.agroCyan, size: 24),
+                            SizedBox(width: 8),
+                            Text(
+                              'Registro Estudiantil de Alumno',
+                              style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: Colors.white),
+                            ),
+                          ],
+                        ),
+                        IconButton(
+                          onPressed: () => Navigator.pop(ctx),
+                          icon: const Icon(Icons.close, color: Colors.white60),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 6),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                      decoration: BoxDecoration(
+                        color: AppTheme.agroCyan.withValues(alpha: 0.12),
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(color: AppTheme.agroCyan.withValues(alpha: 0.3)),
+                      ),
+                      child: const Row(
+                        children: [
+                          Icon(Icons.verified_user_outlined, color: AppTheme.agroCyan, size: 16),
+                          SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              'Matriculación exclusiva de Alumno para acceso al Laboratorio y Aforo.',
+                              style: TextStyle(fontSize: 11, color: Colors.white70),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+
+                    // Nombre Completo
+                    TextField(
+                      controller: nombreCtrl,
+                      decoration: const InputDecoration(
+                        labelText: 'Nombre Completo del Alumno *',
+                        hintText: 'Ej. Juan Manuel Pérez López',
+                        prefixIcon: Icon(Icons.person_outline, size: 20),
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+
+                    // Matrícula y Correo
+                    Row(
+                      children: [
+                        Expanded(
+                          flex: 5,
+                          child: TextField(
+                            controller: matriculaCtrl,
+                            decoration: const InputDecoration(
+                              labelText: 'Matrícula Estudiantil *',
+                              hintText: '2026-AGRO-09',
+                              prefixIcon: Icon(Icons.badge_outlined, size: 20),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          flex: 6,
+                          child: TextField(
+                            controller: correoCtrl,
+                            keyboardType: TextInputType.emailAddress,
+                            decoration: const InputDecoration(
+                              labelText: 'Correo Institucional *',
+                              hintText: 'alumno@agronomia.mx',
+                              prefixIcon: Icon(Icons.email_outlined, size: 20),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+
+                    // Creación y Confirmación de Contraseña
+                    Row(
+                      children: [
+                        Expanded(
+                          child: TextField(
+                            controller: passCtrl,
+                            obscureText: obscurePass,
+                            decoration: InputDecoration(
+                              labelText: 'Contraseña *',
+                              hintText: 'Mín. 6 caracteres',
+                              prefixIcon: const Icon(Icons.lock_outline_rounded, size: 20),
+                              suffixIcon: IconButton(
+                                icon: Icon(
+                                  obscurePass ? Icons.visibility_off_rounded : Icons.visibility_rounded,
+                                  size: 18,
+                                  color: Colors.white54,
+                                ),
+                                onPressed: () => setModalState(() => obscurePass = !obscurePass),
+                              ),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: TextField(
+                            controller: confirmPassCtrl,
+                            obscureText: obscureConfirm,
+                            decoration: InputDecoration(
+                              labelText: 'Confirmar *',
+                              hintText: 'Repetir contraseña',
+                              prefixIcon: const Icon(Icons.lock_reset_rounded, size: 20),
+                              suffixIcon: IconButton(
+                                icon: Icon(
+                                  obscureConfirm ? Icons.visibility_off_rounded : Icons.visibility_rounded,
+                                  size: 18,
+                                  color: Colors.white54,
+                                ),
+                                onPressed: () => setModalState(() => obscureConfirm = !obscureConfirm),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 16),
+
+                    // Título del Escáner Biométrico Bancario
+                    const Row(
+                      children: [
+                        Icon(Icons.face_retouching_natural_rounded, color: AppTheme.agroPrimary, size: 18),
+                        SizedBox(width: 6),
+                        Text(
+                          'ESCÁNER Y REGISTRO FACIAL BIOMÉTRICO',
+                          style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w800,
+                            color: AppTheme.agroPrimary,
+                            letterSpacing: 0.8,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+
+                    // Widget de Escaneo Facial Guiado (3 posiciones × 6 fotos en ráfaga = 18 fotos)
+                    BiometricScannerWidget(
+                      height: 340,
+                      resetNotifier: scannerResetNotifier,
+                      onFaceCaptured: (bytes, b64) {
+                        setModalState(() {
+                          fotoBase64Capturada = b64;
+                        });
+                      },
+                      onBurstCaptured: (_, b64List) {
+                        setModalState(() {
+                          fotosBurstBase64 = b64List;
+                          if (b64List.isNotEmpty) {
+                            fotoBase64Capturada = b64List.first;
+                          }
+                        });
+                      },
+                      onReset: () {
+                        setModalState(() {
+                          fotoBase64Capturada = null;
+                          fotosBurstBase64 = null;
+                        });
+                      },
+                    ),
+                    const SizedBox(height: 18),
+
+                    // Botón Final de Completar Registro
+                    SizedBox(
+                      width: double.infinity,
+                      height: 48,
+                      child: ElevatedButton.icon(
+                        onPressed: isSaving
+                            ? null
+                            : () async {
+                                final nom = nombreCtrl.text.trim();
+                                final mat = matriculaCtrl.text.trim();
+                                final cor = correoCtrl.text.trim();
+                                final pass = passCtrl.text.trim();
+                                final confirmPass = confirmPassCtrl.text.trim();
+
+                                if (nom.isEmpty || mat.isEmpty || cor.isEmpty) {
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    const SnackBar(
+                                      content: Text('Por favor completa tu nombre, matrícula y correo.'),
+                                      backgroundColor: AppTheme.dangerRed,
+                                    ),
+                                  );
+                                  return;
+                                }
+
+                                if (pass.length < 6) {
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    const SnackBar(
+                                      content: Text('Crea una contraseña de al menos 6 caracteres.'),
+                                      backgroundColor: AppTheme.dangerRed,
+                                    ),
+                                  );
+                                  return;
+                                }
+
+                                if (pass != confirmPass) {
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    const SnackBar(
+                                      content: Text('Las contraseñas no coinciden.'),
+                                      backgroundColor: AppTheme.dangerRed,
+                                    ),
+                                  );
+                                  return;
+                                }
+
+                                if (fotoBase64Capturada == null) {
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    const SnackBar(
+                                      content: Text('Escanea tu rostro con la cámara antes de continuar.'),
+                                      backgroundColor: AppTheme.dangerRed,
+                                    ),
+                                  );
+                                  return;
+                                }
+
+                                final nav = Navigator.of(ctx);
+                                final scaffold = ScaffoldMessenger.of(context);
+                                setModalState(() => isSaving = true);
+
+                                final res = await _api.registrarAlumno(
+                                  matricula: mat,
+                                  nombreCompleto: nom,
+                                  correo: cor,
+                                  password: pass,
+                                  fotoBase64: fotoBase64Capturada,
+                                  fotosBase64: fotosBurstBase64,
+                                );
+
+                                if (mounted) {
+                                  if (res['success'] == true) {
+                                    nav.pop();
+                                    _identificadorCtrl.text = mat;
+                                    _passwordCtrl.text = pass;
+                                    scaffold.showSnackBar(
+                                      SnackBar(
+                                        content: Text(res['message'] ?? '¡Cuenta de Alumno creada con éxito!'),
+                                        backgroundColor: AppTheme.successGreen,
+                                        duration: const Duration(seconds: 4),
+                                      ),
+                                    );
+                                    // Intentar auto-login de cortesía con la contraseña recién creada
+                                    _ejecutarLogin(mat, pass);
+                                  } else {
+                                    setModalState(() => isSaving = false);
+                                    if (res['requiere_reescaneo'] == true) {
+                                      setModalState(() {
+                                        fotoBase64Capturada = null;
+                                        fotosBurstBase64 = null;
+                                      });
+                                      scannerResetNotifier.value = res['message']?.toString() ??
+                                          'YuNet rechazó el escaneo. Repite el escaneo por favor.';
+                                    }
+                                    scaffold.showSnackBar(
+                                      SnackBar(
+                                        content: Text(res['message'] ?? 'Error al registrar la cuenta.'),
+                                        backgroundColor: AppTheme.dangerRed,
+                                        duration: const Duration(seconds: 4),
+                                      ),
+                                    );
+                                  }
+                                }
+                              },
+                        icon: isSaving
+                            ? const SizedBox(
+                                width: 18,
+                                height: 18,
+                                child: CircularProgressIndicator(strokeWidth: 2, color: Colors.black),
+                              )
+                            : const Icon(Icons.check_circle_rounded, color: Colors.black),
+                        label: Text(
+                          isSaving ? 'Registrando y vinculando biometría...' : 'REGISTRARME COMO ALUMNO',
+                          style: const TextStyle(fontWeight: FontWeight.w800, color: Colors.black, fontSize: 13),
+                        ),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: AppTheme.agroCyan,
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
+        );
+      },
     );
   }
 }

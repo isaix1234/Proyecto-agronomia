@@ -12,7 +12,7 @@
 # I. Portada
 
 1. **Nombre del proyecto:**  
-   **AgroVision E9 — Sistema Móvil de Bioseguridad, Trazabilidad de Insumos y Monitoreo Biométrico en Laboratorios de Agronomía**
+   **AgroVision — Sistema Móvil de Bioseguridad, Trazabilidad de Insumos y Monitoreo Biométrico en Laboratorios de Agronomía**
 
 2. **Integrantes del equipo y rol Scrum asignado:**
    - **Keeyli Ek Mas** — *Product Owner* / Desarrolladora
@@ -33,7 +33,7 @@
 
 # II. Introducción
 
-La aplicación móvil **AgroVision E9** es una solución digital desarrollada en Flutter para la gestión integral de bioseguridad, inventario crítico y aforo en laboratorios de agronomía, dirigida a laboratoristas, docentes investigadores y alumnos de la carrera. El proyecto resuelve la falta de trazabilidad en el uso de reactivos químicos y fitopatológicos de alto costo, el descontrol en fechas de caducidad que derivan en mermas económicas y experimentos fallidos, y la carencia de alertas inmediatas ante accesos indebidos a zonas de riesgo biológico (Zona Roja/Microbiología). Mediante la sincronización con un servidor central y cámaras de supervisión, la app móvil permite consultar aforo en tiempo real, portar una credencial digital fiduciaria, escanear reactivos con semaforización automática de vencimiento y recibir notificaciones de intrusión o sabotaje al instante.
+La aplicación móvil **AgroVision** es una solución digital desarrollada en Flutter para la gestión integral de bioseguridad, inventario crítico y aforo en laboratorios de agronomía, dirigida a laboratoristas, docentes investigadores y alumnos de la carrera. El proyecto resuelve la falta de trazabilidad en el uso de reactivos químicos y fitopatológicos de alto costo, el descontrol en fechas de caducidad que derivan en mermas económicas y experimentos fallidos, y la carencia de alertas inmediatas ante accesos indebidos a zonas de riesgo biológico (Zona Roja/Microbiología). Mediante la sincronización con un servidor central y cámaras de supervisión, la app móvil permite consultar aforo en tiempo real, portar una credencial digital fiduciaria, escanear reactivos con semaforización automática de vencimiento y recibir notificaciones de intrusión o sabotaje al instante.
 
 *(Extensión: 8 líneas, cumpliendo el rango de 5 a 8 líneas).*
 
@@ -87,7 +87,7 @@ Para el control visual, asignación y seguimiento ágil de las tareas se utiliza
 
 ### 1. Enlace / Acceso al Tablero Virtual
 * **Plataforma seleccionada:** GitHub Projects (Integrado al repositorio `proyecto_agronomia_e9`) / Trello.
-* **Nombre del Tablero:** `AgroVision E9 — Mobile Scrum Board (Unidad 2)`
+* **Nombre del Tablero:** `AgroVision — Mobile Scrum Board (Unidad 2)`
 * **Enlace público / institucional:** `https://github.com/users/isaix/projects/1` *(o tablero equivalente en Trello/Notion de la materia)*.
 
 ### 2. Estructura y Flujo de Columnas del Tablero

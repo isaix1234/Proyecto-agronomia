@@ -1,0 +1,380 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Reporte de Acceso — AgroVision (Laboratorio de Agronomía)</title>
+    <link rel="icon" type="image/png" href="/static/img/logo_agrovision.png">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Outfit:wght@400;600;700&display=swap" rel="stylesheet">
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body {
+            font-family: 'Outfit', sans-serif;
+            background: #f8fafc;
+            color: #0f172a;
+            -webkit-print-color-adjust: exact !important;
+            print-color-adjust: exact !important;
+        }
+        .mono { font-family: 'JetBrains Mono', monospace; }
+
+        .toolbar-screen {
+            position: sticky;
+            top: 0;
+            z-index: 100;
+            background: #0f172a;
+            color: #f8fafc;
+            padding: 14px 24px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            flex-wrap: wrap;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+        }
+        .toolbar-info h1 { font-size: 16px; font-weight: 700; }
+        .toolbar-info p { font-size: 12px; color: #94a3b8; margin-top: 2px; }
+        .toolbar-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+        .btn-print {
+            background: #10b981;
+            color: #042f2e;
+            font-weight: 700;
+            font-size: 13px;
+            padding: 8px 16px;
+            border-radius: 8px;
+            border: none;
+            cursor: pointer;
+            text-decoration: none;
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+        }
+        .btn-print:hover { background: #34d399; }
+        .btn-secondary {
+            background: #1e293b;
+            color: #e2e8f0;
+            font-weight: 600;
+            font-size: 13px;
+            padding: 8px 14px;
+            border-radius: 8px;
+            border: 1px solid #334155;
+            text-decoration: none;
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+        }
+        .btn-secondary:hover { background: #334155; }
+
+        .sheet {
+            max-width: 1050px;
+            margin: 24px auto;
+            background: #ffffff;
+            border: 1px solid #e2e8f0;
+            border-radius: 14px;
+            padding: 28px 32px;
+            box-shadow: 0 10px 25px rgba(15, 23, 42, 0.06);
+        }
+
+        .report-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            border-bottom: 2px solid #0f172a;
+            padding-bottom: 16px;
+            margin-bottom: 18px;
+            gap: 16px;
+        }
+        .brand {
+            display: flex;
+            align-items: center;
+            gap: 14px;
+        }
+        .brand img {
+            width: 50px;
+            height: 50px;
+            object-fit: contain;
+            border-radius: 10px;
+            border: 1px solid #cbd5e1;
+            padding: 3px;
+        }
+        .brand h2 { font-size: 20px; font-weight: 700; color: #0f172a; }
+        .brand p { font-size: 12px; color: #475569; margin-top: 2px; }
+        .meta { text-align: right; font-size: 11.5px; color: #334155; line-height: 1.5; }
+
+        .kpi-grid {
+            display: grid;
+            grid-template-columns: repeat(4, minmax(0, 1fr));
+            gap: 12px;
+            margin-bottom: 22px;
+        }
+        .kpi-card {
+            border: 1px solid #e2e8f0;
+            border-radius: 10px;
+            padding: 12px 14px;
+            background: #f8fafc;
+        }
+        .kpi-label { font-size: 11px; color: #64748b; font-weight: 600; text-transform: uppercase; }
+        .kpi-val { font-size: 22px; font-weight: 700; color: #0f172a; margin-top: 4px; }
+
+        h3.section-title {
+            font-size: 14px;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.04em;
+            color: #0f172a;
+            border-left: 4px solid #10b981;
+            padding-left: 10px;
+            margin: 20px 0 10px;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 11.5px;
+            margin-bottom: 16px;
+        }
+        thead th {
+            background: #f1f5f9;
+            color: #334155;
+            font-weight: 700;
+            text-align: left;
+            padding: 8px 10px;
+            border-bottom: 2px solid #cbd5e1;
+            text-transform: uppercase;
+            font-size: 10px;
+            letter-spacing: 0.04em;
+        }
+        tbody td {
+            padding: 8px 10px;
+            border-bottom: 1px solid #e2e8f0;
+            vertical-align: middle;
+        }
+        tbody tr:nth-child(even) { background: #f8fafc; }
+
+        .thumb-pair {
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+        }
+        .thumb {
+            width: 34px;
+            height: 34px;
+            border-radius: 6px;
+            object-fit: cover;
+            border: 1px solid #cbd5e1;
+            background: #e2e8f0;
+        }
+        .thumb-empty {
+            width: 34px;
+            height: 34px;
+            border-radius: 6px;
+            border: 1px dashed #cbd5e1;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 11px;
+            color: #94a3b8;
+            background: #f1f5f9;
+        }
+
+        .badge {
+            display: inline-block;
+            padding: 2px 7px;
+            border-radius: 999px;
+            font-size: 10px;
+            font-weight: 700;
+        }
+        .badge-green { background: #dcfce7; color: #166534; }
+        .badge-red { background: #fee2e2; color: #991b1b; }
+        .badge-blue { background: #e0f2fe; color: #075985; }
+        .badge-slate { background: #e2e8f0; color: #334155; }
+
+        .footer-note {
+            margin-top: 24px;
+            padding-top: 12px;
+            border-top: 1px dashed #cbd5e1;
+            display: flex;
+            justify-content: space-between;
+            font-size: 11px;
+            color: #64748b;
+        }
+
+        @media print {
+            body { background: #ffffff; }
+            .toolbar-screen { display: none !important; }
+            .sheet {
+                max-width: 100%;
+                margin: 0;
+                border: none;
+                box-shadow: none;
+                padding: 10px;
+            }
+            @page { size: letter; margin: 1.2cm; }
+        }
+    </style>
+</head>
+<body>
+    <div class="toolbar-screen">
+        <div class="toolbar-info">
+            <h1>AgroVision — Reporte Imprimible de Accesos y Presencia</h1>
+            <p>Período: {{ fecha_inicio }} al {{ fecha_fin }} • Filtro: {{ tipo_evento }}</p>
+        </div>
+        <div class="toolbar-actions">
+            <a class="btn-secondary" href="/api/auditoria/reporte_accesos_csv?fecha_inicio={{ fecha_inicio }}&fecha_fin={{ fecha_fin }}&tipo_evento={{ '' if tipo_evento == 'TODOS' else tipo_evento }}&q={{ busqueda }}">
+                Descargar CSV (Excel)
+            </a>
+            <button onclick="window.print()" class="btn-print">
+                Imprimir / Guardar PDF
+            </button>
+        </div>
+    </div>
+
+    <div class="sheet">
+        <div class="report-header">
+            <div class="brand">
+                <img src="/static/img/logo_agrovision.png" alt="AgroVision">
+                <div>
+                    <h2>Reporte de Acceso y Control Biométrico</h2>
+                    <p>Laboratorio de Agronomía — Sistema AgroVision (YuNet + SFace)</p>
+                </div>
+            </div>
+            <div class="meta">
+                <div><strong>Período:</strong> <span class="mono">{{ fecha_inicio }} → {{ fecha_fin }}</span></div>
+                <div><strong>Emitido:</strong> <span class="mono">{{ fecha_emision }}</span></div>
+                <div><strong>Aforo actual en sala:</strong> <span class="mono">{{ aforo.aforo_actual }} / {{ aforo.aforo_maximo }}</span></div>
+            </div>
+        </div>
+
+        <div class="kpi-grid">
+            <div class="kpi-card">
+                <div class="kpi-label">Identificados Únicos</div>
+                <div class="kpi-val mono">{{ total_identificados_unicos }}</div>
+            </div>
+            <div class="kpi-card">
+                <div class="kpi-label">Entradas Registradas</div>
+                <div class="kpi-val mono" style="color:#047857;">{{ total_entradas }}</div>
+            </div>
+            <div class="kpi-card">
+                <div class="kpi-label">Accesos Denegados</div>
+                <div class="kpi-val mono" style="color:#b91c1c;">{{ total_denegados }}</div>
+            </div>
+            <div class="kpi-card">
+                <div class="kpi-label">En Laboratorio Ahora</div>
+                <div class="kpi-val mono" style="color:#0369a1;">{{ aforo.total_reconocidos }}</div>
+            </div>
+        </div>
+
+        <h3 class="section-title">1. Personas Identificadas en el Período (Agrupadas por Matrícula / Usuario)</h3>
+        <table>
+            <thead>
+                <tr>
+                    <th>ID / Fotos</th>
+                    <th>Matrícula</th>
+                    <th>Nombre Completo</th>
+                    <th>Rol</th>
+                    <th>Estado Actual</th>
+                    <th>1.ª Detección</th>
+                    <th>Última Vista</th>
+                    <th>Confianza</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% if identificados %}
+                    {% for u in identificados %}
+                    <tr>
+                        <td>
+                            <div class="thumb-pair">
+                                {% if u.foto_referencia_url %}
+                                    <img class="thumb" src="{{ u.foto_referencia_url }}" alt="Registro">
+                                {% else %}
+                                    <span class="thumb-empty">Reg</span>
+                                {% endif %}
+                                {% if u.captura_url %}
+                                    <img class="thumb" src="{{ u.captura_url }}" alt="Captura">
+                                {% else %}
+                                    <span class="thumb-empty">Cam</span>
+                                {% endif %}
+                            </div>
+                        </td>
+                        <td class="mono"><strong>{{ u.matricula }}</strong></td>
+                        <td>
+                            <strong>{{ u.nombre_usuario }}</strong><br>
+                            <span style="font-size:10px;color:#64748b;">{{ u.correo_usuario }}</span>
+                        </td>
+                        <td>{{ u.rol_usuario }}</td>
+                        <td>
+                            {% if u.en_laboratorio %}
+                                <span class="badge badge-green">En Lab {% if u.track_id %}(ID #{{ u.track_id }}){% endif %}</span>
+                            {% else %}
+                                <span class="badge badge-slate">Registrado hoy ({{ u.total_detecciones }}x)</span>
+                            {% endif %}
+                        </td>
+                        <td class="mono">{{ (u.primera_entrada or '')[11:19] or '--' }}</td>
+                        <td class="mono">{{ (u.ultima_deteccion or '')[11:19] or '--' }}</td>
+                        <td class="mono"><strong>{{ u.nivel_confianza }}%</strong></td>
+                    </tr>
+                    {% endfor %}
+                {% else %}
+                    <tr>
+                        <td colspan="8" style="text-align:center;color:#64748b;padding:18px;">
+                            No hay personas identificadas registradas en el período seleccionado.
+                        </td>
+                    </tr>
+                {% endif %}
+            </tbody>
+        </table>
+
+        <h3 class="section-title">2. Bitácora Cronológica de Eventos de Acceso</h3>
+        <table>
+            <thead>
+                <tr>
+                    <th>Fecha y Hora</th>
+                    <th>ID Track</th>
+                    <th>Matrícula</th>
+                    <th>Usuario</th>
+                    <th>Rol</th>
+                    <th>Cámara</th>
+                    <th>Evento</th>
+                    <th>Confianza</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% if registros %}
+                    {% for r in registros %}
+                    <tr>
+                        <td class="mono">{{ (r.fecha_hora or '').replace('T', ' ')[:19] }}</td>
+                        <td class="mono">{% if r.track_id is not none %}#{{ r.track_id }}{% else %}--{% endif %}</td>
+                        <td class="mono">{{ r.matricula or '--' }}</td>
+                        <td><strong>{{ r.nombre_usuario }}</strong></td>
+                        <td>{{ r.rol_usuario }}</td>
+                        <td>{{ r.nombre_camara or 'Cámara' }}</td>
+                        <td>
+                            {% if r.tipo_evento == 'ENTRADA' %}
+                                <span class="badge badge-green">ENTRADA</span>
+                            {% elif r.tipo_evento == 'SALIDA' %}
+                                <span class="badge badge-blue">SALIDA</span>
+                            {% else %}
+                                <span class="badge badge-red">DENEGADO</span>
+                            {% endif %}
+                        </td>
+                        <td class="mono">{{ r.nivel_confianza }}%</td>
+                    </tr>
+                    {% endfor %}
+                {% else %}
+                    <tr>
+                        <td colspan="8" style="text-align:center;color:#64748b;padding:18px;">
+                            Sin eventos registrados para los filtros aplicados.
+                        </td>
+                    </tr>
+                {% endif %}
+            </tbody>
+        </table>
+
+        <div class="footer-note">
+            <span>AgroVision — Control de Bioseguridad y Aforo de Laboratorio</span>
+            <span>Documento generado automáticamente desde bitácora biométrica</span>
+        </div>
+    </div>
+</body>
+</html>

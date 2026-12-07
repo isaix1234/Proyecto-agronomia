@@ -1,5 +1,5 @@
 # MANUAL DE DESARROLLO, ONBOARDING Y COLABORACIÓN
-## Sistema AgroVision E9 — Laboratorio de Agronomía
+## Sistema AgroVision — Laboratorio de Agronomía
 **Tecnológico Nacional de México — Instituto Tecnológico de Tizimín**  
 **Asignatura:** Desarrollo de Aplicaciones para Dispositivos Móviles  
 **Versión del Manual:** 1.0 (Octubre 2026)  
@@ -282,4 +282,4 @@ Como ahora todos compartimos la base de datos de **Supabase**:
 | **Iniciar la app móvil Flutter** | `cd mobile_flutter && flutter run` |
 
 ---
-*Manual elaborado para el equipo AgroVision E9. Ante cualquier duda o impedimento técnico, acudir con el Scrum Master o el Lead Developer.*
+*Manual elaborado para el equipo AgroVision. Ante cualquier duda o impedimento técnico, acudir con el Scrum Master o el Lead Developer.*

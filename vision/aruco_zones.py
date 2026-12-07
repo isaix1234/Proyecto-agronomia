@@ -166,6 +166,8 @@ class ArucoZonesEngine:
         # Control de rendimiento para inferencias humanas (evitar caídas de FPS)
         self._cached_personas = []
         self._persona_frame_counter = 0
+        self._last_persona_ts = 0.0
+        self._detector_lock = threading.Lock()
 
         # 3. Estructura de caché inercial de zonas en memoria:
         # { marker_id: {
@@ -178,6 +180,7 @@ class ArucoZonesEngine:
         #     "alerta_disparada": bool
         # }}
         self.zonas_cache: Dict[int, Dict[str, Any]] = {}
+        self.custom_marker_configs: Dict[int, Dict[str, Any]] = {}
 
         # Control de cooldown de intrusiones en Zona Roja
         self.ultimo_registro_intrusion: float = 0.0
@@ -232,9 +235,9 @@ class ArucoZonesEngine:
         except Exception as e:
             logger.warning(f"No se pudo inicializar BackgroundSubtractorMOG2: {e}")
 
-    def _detectar_marcadores(self, gray: np.ndarray) -> Tuple[List[np.ndarray], Optional[np.ndarray], str]:
+    def _detectar_marcadores(self, gray: np.ndarray, permitir_fallback: bool = False) -> Tuple[List[np.ndarray], Optional[np.ndarray], str]:
         """
-        Detecta marcadores fiduciarios usando DICT_4X4_50 con fallback inteligente a 5x5 y 6x6.
+        Detecta marcadores fiduciarios usando DICT_4X4_50 con fallback periódico a 5x5 y 6x6.
         """
         if self.aruco_detector is not None:
             corners, ids, _ = self.aruco_detector.detectMarkers(gray)
@@ -244,13 +247,16 @@ class ArucoZonesEngine:
         if ids is not None and len(ids) > 0:
             return corners, ids, "DICT_4X4_50"
 
-        # Fallback a DICT_5X5_50
+        if not permitir_fallback:
+            return corners, ids, "DICT_4X4_50"
+
+        # Fallback periódico a DICT_5X5_50
         if self.aruco_detector_5x5 is not None:
             corners5, ids5, _ = self.aruco_detector_5x5.detectMarkers(gray)
             if ids5 is not None and len(ids5) > 0:
                 return corners5, ids5, "DICT_5X5_50"
 
-        # Fallback a DICT_6X6_50
+        # Fallback periódico a DICT_6X6_50
         if self.aruco_detector_6x6 is not None:
             corners6, ids6, _ = self.aruco_detector_6x6.detectMarkers(gray)
             if ids6 is not None and len(ids6) > 0:
@@ -258,15 +264,83 @@ class ArucoZonesEngine:
 
         return corners, ids, "DICT_4X4_50"
 
+    @staticmethod
+    def _hex_to_bgr(hex_str: str, fallback: Tuple[int, int, int] = (0, 255, 0)) -> Tuple[int, int, int]:
+        try:
+            s = (hex_str or "").strip().lstrip("#")
+            if len(s) == 6:
+                r = int(s[0:2], 16)
+                g = int(s[2:4], 16)
+                b = int(s[4:6], 16)
+                return (b, g, r)
+        except Exception:
+            pass
+        return fallback
+
+    def cargar_configuraciones_aruco(self, configs_list: List[Dict[str, Any]]) -> int:
+        """Sincroniza en memoria las configuraciones personalizadas de marcadores ArUco."""
+        nueva: Dict[int, Dict[str, Any]] = {}
+        zona_id_map = {
+            "Verde_Teoria": (1, "Verde", (0, 255, 0)),
+            "Amarilla_Suelos": (2, "Amarillo", (0, 255, 255)),
+            "Roja_Microbiologia": (3, "Rojo", (0, 0, 255)),
+            "Instrumental_Sensible": (4, "Azul Instrumental", (255, 180, 0)),
+            "Personalizada": (9, "Personalizada", (235, 160, 50)),
+        }
+        for cfg in configs_list:
+            try:
+                mid = int(cfg["marker_id"])
+            except Exception:
+                continue
+            zcod = str(cfg.get("zona_codigo") or "Verde_Teoria")
+            zid, c_nom_def, bgr_def = zona_id_map.get(zcod, (9, "Personalizada", (235, 160, 50)))
+            color_bgr = self._hex_to_bgr(cfg.get("color_hex", ""), fallback=bgr_def)
+            etiqueta = str(cfg.get("etiqueta") or f"Marcador #{mid}")
+            es_critica = bool(cfg.get("es_critica", zcod == "Roja_Microbiologia"))
+            nueva[mid] = {
+                "id_zona": zid,
+                "color_nombre": c_nom_def if zcod != "Personalizada" else etiqueta,
+                "codigo_color": zcod,
+                "nombre": etiqueta,
+                "color_hex": cfg.get("color_hex") or "#10b981",
+                "color_bgr": color_bgr,
+                "nivel_riesgo": "Critico" if es_critica else "Personalizado",
+                "es_critica": es_critica,
+                "es_instrumento": (zcod == "Instrumental_Sensible"),
+                "medida_cm": float(cfg.get("medida_cm") or 10.0),
+                "escala_zona": float(cfg.get("escala_zona") or 4.8),
+                "factor_ancho": float(cfg.get("factor_ancho") or 1.15),
+                "factor_alto": float(cfg.get("factor_alto") or 1.10),
+                "activo": bool(cfg.get("activo", True)),
+            }
+
+        with self._lock:
+            self.custom_marker_configs = nueva
+            # Actualizar cachés activas inmediatamente para reflejar cambios en vivo
+            for mid, item in list(self.zonas_cache.items()):
+                if mid in nueva:
+                    if not nueva[mid]["activo"]:
+                        self.zonas_cache.pop(mid, None)
+                    else:
+                        item["config"] = nueva[mid]
+                        if "last_marker_corners" in item and "last_polygon" in item:
+                            # Recalcular en el siguiente cuadro detectado; conservar tamaño hasta nuevo frame
+                            pass
+        logger.info(f"Configuraciones personalizadas ArUco sincronizadas: {len(nueva)} marcador(es).")
+        return len(nueva)
+
     def clasificar_marcador_id(self, marker_id: int) -> Optional[Dict[str, Any]]:
         """
-        Retorna la configuración de zona para un ID de marcador dado:
-        - Verde (1-10) y 0 para demostración inmediata
-        - Amarillo (11-20)
-        - Rojo (21-30)
-        - Instrumental de Laboratorio (>= 40)
-        - Superficies o Marcadores Auxiliares (otros IDs)
+        Retorna la configuración de zona para un ID de marcador dado.
+        Prioriza la configuración personalizada guardada en BD si existe;
+        en caso contrario aplica el rango estándar.
         """
+        custom = self.custom_marker_configs.get(marker_id)
+        if custom is not None:
+            if not custom.get("activo", True):
+                return None
+            return custom.copy()
+
         if marker_id == 0 or (1 <= marker_id <= 10):
             cfg = self.ZONAS_CONFIG["VERDE"].copy()
             if marker_id == 0:
@@ -303,143 +377,127 @@ class ArucoZonesEngine:
     def calcular_poligono_expandido(
         self,
         corners: np.ndarray,
-        frame_shape: Tuple[int, int]
+        frame_shape: Tuple[int, int],
+        zona_cfg: Optional[Dict[str, Any]] = None
     ) -> np.ndarray:
         """
         Genera el área virtual cuadrangular expandiendo las esquinas de cada marcador
-        para cubrir la superficie de trabajo de la mesa de laboratorio.
-
-        :param corners: Coordenadas de las 4 esquinas del marcador ArUco (shape: (4, 2)).
-        :param frame_shape: Dimensiones de la imagen (alto, ancho).
-        :return: Polígono cuadrangular np.ndarray de shape (4, 2) dtype int32.
+        según su configuración de tamaño de zona (escala_zona, factor_ancho, factor_alto).
         """
         h, w = frame_shape[:2]
         pts = corners.reshape((4, 2)).astype(np.float32)
 
-        # Centroide del marcador ArUco
         cx = np.mean(pts[:, 0])
         cy = np.mean(pts[:, 1])
 
-        # Tamaño promedio del marcador en píxeles
         marker_w = np.linalg.norm(pts[1] - pts[0])
         marker_h = np.linalg.norm(pts[3] - pts[0])
         marker_size = max(10.0, float((marker_w + marker_h) / 2.0))
 
-        # Escala adaptativa: si el marcador está cerca o es grande,
-        # evitar que se desborde tapando la pantalla entera.
-        # Si está sobre la mesa (pequeño/mediano), expandir para delimitar la superficie de trabajo.
-        max_scale_by_view = min(float(self.expansion_scale), (min(w, h) * 0.42) / marker_size)
-        scale = max(1.8, max_scale_by_view)
+        escala_cfg = float((zona_cfg or {}).get("escala_zona") or self.expansion_scale)
+        ancho_cfg = float((zona_cfg or {}).get("factor_ancho") or 1.15)
+        alto_cfg = float((zona_cfg or {}).get("factor_alto") or 1.10)
+
+        # Permitir hasta 85% del lado menor si el usuario configuró una escala mayor
+        tope_ratio = 0.85 if zona_cfg and "escala_zona" in zona_cfg else 0.42
+        max_scale_by_view = min(escala_cfg, (min(w, h) * tope_ratio) / marker_size)
+        scale = max(1.2, max_scale_by_view)
 
         expanded_pts = []
         for i, (px, py) in enumerate(pts):
             vx = px - cx
             vy = py - cy
 
-            # Esquinas inferiores (mesas de laboratorio se extienden hacia el operador)
-            factor_y = scale * 1.25 if vy > 0 else scale * 0.95
-            factor_x = scale * 1.15
+            factor_y = scale * alto_cfg * (1.14 if vy > 0 else 0.86)
+            factor_x = scale * ancho_cfg
 
-            new_x = cx + vx * factor_x
-            new_y = cy + vy * factor_y
-
-            # Clamping con margen elegante dentro de la imagen
-            new_x = np.clip(new_x, 10, w - 11)
-            new_y = np.clip(new_y, 10, h - 11)
+            new_x = np.clip(cx + vx * factor_x, 10, w - 11)
+            new_y = np.clip(cy + vy * factor_y, 10, h - 11)
             expanded_pts.append([new_x, new_y])
 
         return np.array(expanded_pts, dtype=np.int32)
 
     def detectar_presencia_humana(self, frame: np.ndarray) -> List[Dict[str, Any]]:
         """
-        Detecta la presencia humana y siluetas en el fotograma mediante HOG,
-        YuNet o análisis de contornos / siluetas.
-        
-        Retorna lista de personas detectadas:
-        [{ "bbox": (x, y, w, h), "centroid": (cx, cy), "base_point": (bx, by), "tipo": "..." }]
+        Detecta la presencia humana y siluetas en el fotograma mediante YuNet (optimizado
+        a 480px) o MOG2/HOG como respaldo.
         """
         detecciones = []
         h, w = frame.shape[:2]
+        escala = 480.0 / float(w) if w > 480 else 1.0
+        small = (
+            cv2.resize(frame, (480, max(1, int(h * escala))), interpolation=cv2.INTER_AREA)
+            if escala != 1.0 else frame
+        )
+        sh, sw = small.shape[:2]
+        inv = 1.0 / escala
 
-        # 1. HOG Descriptor si está disponible
-        if self.hog_detector is not None:
-            try:
-                # Redimensionar ligeramente para velocidad si es muy grande
-                escala_hog = 1.0
-                hog_img = frame
-                if w > 640:
-                    escala_hog = 640.0 / w
-                    hog_img = cv2.resize(frame, (640, int(h * escala_hog)))
+        with self._detector_lock:
+            # 1. YuNet Detector de rostros y torso (rápido sobre 480px)
+            if self.yunet_detector is not None:
+                try:
+                    self.yunet_detector.setInputSize((sw, sh))
+                    _, faces = self.yunet_detector.detect(small)
+                    if faces is not None:
+                        for face in faces:
+                            fx = int(face[0] * inv)
+                            fy = int(face[1] * inv)
+                            fw = int(face[2] * inv)
+                            fh = int(face[3] * inv)
+                            score = float(face[-1])
+                            if score >= 0.50 and fw > 20 and fh > 20:
+                                torso_y = min(h - 1, fy + int(fh * 2.2))
+                                torso_h = torso_y - fy
+                                torso_w = max(fw, int(fw * 1.5))
+                                torso_x = max(0, fx - int((torso_w - fw) / 2))
 
-                boxes, weights = self.hog_detector.detectMultiScale(
-                    hog_img,
-                    winStride=(8, 8),
-                    padding=(4, 4),
-                    scale=1.08
-                )
-
-                for (bx, by, bw, bh), weight in zip(boxes, weights):
-                    if weight > 0.35:
-                        rx = int(bx / escala_hog)
-                        ry = int(by / escala_hog)
-                        rw = int(bw / escala_hog)
-                        rh = int(bh / escala_hog)
-                        detecciones.append({
-                            "bbox": (rx, ry, rw, rh),
-                            "centroid": (int(rx + rw / 2), int(ry + rh / 2)),
-                            "base_point": (int(rx + rw / 2), int(ry + rh * 0.9)),
-                            "tipo": "HOG"
-                        })
-            except Exception as e:
-                logger.debug(f"Error en HOG detect: {e}")
-
-        # 2. YuNet Detector de rostros y presencia de torso
-        if self.yunet_detector is not None:
-            try:
-                self.yunet_detector.setInputSize((w, h))
-                _, faces = self.yunet_detector.detect(frame)
-                if faces is not None:
-                    for face in faces:
-                        fx, fy, fw, fh = int(face[0]), int(face[1]), int(face[2]), int(face[3])
-                        score = float(face[-1])
-                        if score >= 0.50 and fw > 20 and fh > 20:
-                            # Estimar área de torso y manos sobre la mesa proyectando hacia abajo
-                            torso_y = min(h - 1, fy + int(fh * 2.2))
-                            torso_h = torso_y - fy
-                            torso_w = max(fw, int(fw * 1.5))
-                            torso_x = max(0, fx - int((torso_w - fw) / 2))
-
+                                detecciones.append({
+                                    "bbox": (torso_x, fy, torso_w, torso_h),
+                                    "centroid": (int(fx + fw / 2), int(fy + fh / 2)),
+                                    "base_point": (int(fx + fw / 2), torso_y),
+                                    "tipo": "YuNet"
+                                })
+                except Exception as e:
+                    logger.debug(f"Error en YuNet presencia: {e}")
+            elif self.hog_detector is not None:
+                try:
+                    boxes, weights = self.hog_detector.detectMultiScale(
+                        small, winStride=(8, 8), padding=(4, 4), scale=1.08
+                    )
+                    for (bx, by, bw, bh), weight in zip(boxes, weights):
+                        if weight > 0.35:
+                            rx, ry, rw, rh = int(bx * inv), int(by * inv), int(bw * inv), int(bh * inv)
                             detecciones.append({
-                                "bbox": (torso_x, fy, torso_w, torso_h),
-                                "centroid": (int(fx + fw / 2), int(fy + fh / 2)),
-                                "base_point": (int(fx + fw / 2), torso_y),
-                                "tipo": "YuNet"
+                                "bbox": (rx, ry, rw, rh),
+                                "centroid": (int(rx + rw / 2), int(ry + rh / 2)),
+                                "base_point": (int(rx + rw / 2), int(ry + rh * 0.9)),
+                                "tipo": "HOG"
                             })
-            except Exception as e:
-                logger.debug(f"Error en YuNet presencia: {e}")
+                except Exception as e:
+                    logger.debug(f"Error en HOG detect: {e}")
 
-        # 3. Detector complementario de siluetas por movimiento y contornos (MOG2)
-        if len(detecciones) == 0 and self.bg_subtractor is not None:
-            try:
-                fg_mask = self.bg_subtractor.apply(frame)
-                kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (5, 5))
-                fg_clean = cv2.morphologyEx(fg_mask, cv2.MORPH_OPEN, kernel)
-                fg_clean = cv2.morphologyEx(fg_clean, cv2.MORPH_DILATE, kernel)
+            # 2. Respaldo ligero de siluetas en movimiento (MOG2 sobre 480px)
+            if len(detecciones) == 0 and self.bg_subtractor is not None:
+                try:
+                    fg_mask = self.bg_subtractor.apply(small)
+                    kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (5, 5))
+                    fg_clean = cv2.morphologyEx(fg_mask, cv2.MORPH_OPEN, kernel)
+                    fg_clean = cv2.morphologyEx(fg_clean, cv2.MORPH_DILATE, kernel)
 
-                contours, _ = cv2.findContours(fg_clean, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
-                for cnt in contours:
-                    area = cv2.contourArea(cnt)
-                    # Filtrar siluetas significativas (tamaño humano / brazos)
-                    if area > (w * h * 0.03):
-                        cx_c, cy_c, cw_c, ch_c = cv2.boundingRect(cnt)
-                        detecciones.append({
-                            "bbox": (cx_c, cy_c, cw_c, ch_c),
-                            "centroid": (int(cx_c + cw_c / 2), int(cy_c + ch_c / 2)),
-                            "base_point": (int(cx_c + cw_c / 2), int(cy_c + ch_c)),
-                            "tipo": "Silueta"
-                        })
-            except Exception as e:
-                logger.debug(f"Error en MOG2 silueta: {e}")
+                    contours, _ = cv2.findContours(fg_clean, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+                    for cnt in contours:
+                        area = cv2.contourArea(cnt)
+                        if area > (sw * sh * 0.03):
+                            bx, by, bw, bh = cv2.boundingRect(cnt)
+                            cx_c, cy_c, cw_c, ch_c = int(bx * inv), int(by * inv), int(bw * inv), int(bh * inv)
+                            detecciones.append({
+                                "bbox": (cx_c, cy_c, cw_c, ch_c),
+                                "centroid": (int(cx_c + cw_c / 2), int(cy_c + ch_c / 2)),
+                                "base_point": (int(cx_c + cw_c / 2), int(cy_c + ch_c)),
+                                "tipo": "Silueta"
+                            })
+                except Exception as e:
+                    logger.debug(f"Error en MOG2 silueta: {e}")
 
         return detecciones
 
@@ -601,9 +659,13 @@ class ArucoZonesEngine:
         h, w = frame.shape[:2]
         cam_id_str = str(cam_id)
 
-        # 1. Detección fiduciaria ArUco con fallback inteligente de diccionarios
+        # 1. Detección fiduciaria ArUco (4x4 cada frame; 5x5/6x6 cada 15 frames)
+        self._persona_frame_counter += 1
         gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
-        corners, ids, dict_usado = self._detectar_marcadores(gray)
+        corners, ids, dict_usado = self._detectar_marcadores(
+            gray,
+            permitir_fallback=(self._persona_frame_counter % 15 == 0)
+        )
 
         # 2. Registrar y actualizar marcadores válidos detectados
         if ids is not None and len(ids) > 0:
@@ -616,7 +678,7 @@ class ArucoZonesEngine:
                 zona_cfg = self.clasificar_marcador_id(m_id)
                 if zona_cfg is not None:
                     mc_pts = marker_corners.reshape((4, 2))
-                    poly_expandido = self.calcular_poligono_expandido(mc_pts, (h, w))
+                    poly_expandido = self.calcular_poligono_expandido(mc_pts, (h, w), zona_cfg=zona_cfg)
 
                     with self._lock:
                         self.zonas_cache[m_id] = {
@@ -629,9 +691,9 @@ class ArucoZonesEngine:
                             "is_occluded": False
                         }
 
-        # 3. Detectar presencia humana con control de carga para mantener altos FPS
-        self._persona_frame_counter += 1
-        if (self._persona_frame_counter % 3 == 0) or not self._cached_personas:
+        # 3. Detectar presencia humana con throttle temporal para mantener altos FPS
+        if (now - self._last_persona_ts) >= 0.35:
+            self._last_persona_ts = now
             self._cached_personas = self.detectar_presencia_humana(frame)
         personas = self._cached_personas
 

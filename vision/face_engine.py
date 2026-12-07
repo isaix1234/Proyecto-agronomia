@@ -10,6 +10,7 @@ para máxima robustez perimetral en la puerta de acceso.
 """
 
 import os
+import io
 import json
 import logging
 import threading
@@ -17,6 +18,7 @@ from pathlib import Path
 from typing import Optional, Tuple, List, Dict, Union
 import cv2
 import numpy as np
+from PIL import Image, ImageOps
 
 logger = logging.getLogger("FaceBiometricEngine")
 if not logger.handlers:
@@ -115,8 +117,11 @@ class FaceBiometricEngine:
                 if vectores_np:
                     nueva_cache.append({
                         "id": u["id"],
+                        "matricula": u.get("matricula"),
                         "nombre": u.get("nombre_completo", "Sin Nombre"),
                         "rol": u.get("rol_nombre", "Usuario"),
+                        "correo": u.get("correo"),
+                        "foto_referencia_url": u.get("foto_referencia_url"),
                         "vectores": vectores_np
                     })
                     cargados += 1
@@ -129,18 +134,63 @@ class FaceBiometricEngine:
         return cargados
 
     def _decodificar_frame(self, imagen_input: Union[bytes, str, Path, np.ndarray]) -> Optional[np.ndarray]:
-        """Convierte diferentes formatos de entrada a una matriz NumPy BGR."""
+        """
+        Convierte diferentes formatos de entrada a una matriz NumPy BGR,
+        respetando la orientación EXIF de cámaras móviles (Android/iOS).
+        """
         if isinstance(imagen_input, (str, Path)):
             ruta = str(imagen_input)
             if not os.path.exists(ruta):
                 return None
-            return cv2.imread(ruta)
+            try:
+                with open(ruta, "rb") as f:
+                    raw_bytes = f.read()
+                pil_img = ImageOps.exif_transpose(Image.open(io.BytesIO(raw_bytes)))
+                return cv2.cvtColor(np.array(pil_img.convert("RGB")), cv2.COLOR_RGB2BGR)
+            except Exception:
+                return cv2.imread(ruta)
         elif isinstance(imagen_input, (bytes, bytearray)):
-            nparr = np.frombuffer(imagen_input, np.uint8)
-            return cv2.imdecode(nparr, cv2.IMREAD_COLOR)
+            try:
+                pil_img = ImageOps.exif_transpose(Image.open(io.BytesIO(imagen_input)))
+                return cv2.cvtColor(np.array(pil_img.convert("RGB")), cv2.COLOR_RGB2BGR)
+            except Exception:
+                nparr = np.frombuffer(imagen_input, np.uint8)
+                return cv2.imdecode(nparr, cv2.IMREAD_COLOR)
         elif isinstance(imagen_input, np.ndarray):
             return imagen_input.copy()
         return None
+
+    def _detectar_con_rotacion(
+        self,
+        frame: np.ndarray,
+        min_score: Optional[float] = None,
+    ) -> Tuple[Optional[np.ndarray], np.ndarray]:
+        """
+        Ejecuta YuNet sobre el fotograma original y, si no detecta rostro (por ejemplo si el
+        sensor móvil guardó rotación física sin EXIF), prueba rotaciones de 90°/270°/180°.
+        """
+        rotaciones = [
+            None,
+            cv2.ROTATE_90_CLOCKWISE,
+            cv2.ROTATE_90_COUNTERCLOCKWISE,
+            cv2.ROTATE_180,
+        ]
+        score_usar = min_score if min_score is not None else self.conf_threshold
+
+        with self._lock:
+            orig_thresh = self.detector.getScoreThreshold()
+            self.detector.setScoreThreshold(score_usar)
+            try:
+                for rot in rotaciones:
+                    cand = frame if rot is None else cv2.rotate(frame, rot)
+                    alto, ancho = cand.shape[:2]
+                    self.detector.setInputSize((ancho, alto))
+                    _, faces = self.detector.detect(cand)
+                    if faces is not None and len(faces) > 0:
+                        return faces, cand
+            finally:
+                self.detector.setScoreThreshold(orig_thresh)
+        return None, frame
 
     def analizar_posicion_rostro(self, frame: np.ndarray) -> Dict:
         """
@@ -295,49 +345,118 @@ class FaceBiometricEngine:
 
     def registrar_rostro(
         self,
-        imagen_input: Union[bytes, str, Path, np.ndarray]
+        imagen_input: Union[bytes, str, Path, np.ndarray],
+        min_score: Optional[float] = None,
     ) -> Tuple[bool, Optional[List[float]], Optional[np.ndarray], Optional[str]]:
         """
-        Procesa una fotografía, detecta el rostro, recorta y calcula el vector biométrico característico.
+        Procesa una fotografía, detecta el rostro (con corrección automática de orientación),
+        recorta y calcula el vector biométrico característico.
         """
         frame = self._decodificar_frame(imagen_input)
         if frame is None or frame.size == 0:
             return False, None, None, "No se pudo decodificar la imagen suministrada."
 
-        alto, ancho = frame.shape[:2]
+        faces, frame_ok = self._detectar_con_rotacion(frame, min_score=min_score)
+        if faces is None or len(faces) == 0:
+            return False, None, None, "No se detectó ningún rostro en la imagen suministrada."
+
+        mejor_cara = faces[0]
+        if len(faces) > 1:
+            mejor_cara = max(faces, key=lambda f: (f[2] * f[3]) * f[14])
+
         with self._lock:
-            self.detector.setInputSize((ancho, alto))
-            _, faces = self.detector.detect(frame)
-
-            if faces is None or len(faces) == 0:
-                return False, None, None, "No se detectó ningún rostro en la imagen suministrada."
-
-            mejor_cara = faces[0]
-            if len(faces) > 1:
-                mejor_cara = max(faces, key=lambda f: (f[2] * f[3]) * f[14])
-
-            aligned_face = self.recognizer.alignCrop(frame, mejor_cara)
+            aligned_face = self.recognizer.alignCrop(frame_ok, mejor_cara)
             feature_vector = self.recognizer.feature(aligned_face)
 
         vector_lista = feature_vector.flatten().tolist()
         return True, vector_lista, aligned_face, None
 
+    def validar_rafaga_yunet(
+        self,
+        imagenes_list: List[Union[bytes, str, Path, np.ndarray]],
+        paso: int = 1,
+        min_detectadas: Optional[int] = None,
+    ) -> Dict:
+        """
+        Verifica con YuNet si los fotogramas capturados en una ráfaga contienen un rostro
+        claro y dentro del rango mínimo de tamaño/confianza.
+        Ajusta la tolerancia para giros laterales (pasos 2 y 3) y corrige orientación móvil.
+        """
+        total = len(imagenes_list)
+        if total == 0:
+            return {
+                "valido": False,
+                "detectadas": 0,
+                "total": 0,
+                "requeridas": 1,
+                "requiere_reescaneo": True,
+                "mensaje": "No se recibieron fotografías. Repite el escaneo.",
+            }
+
+        es_lateral = paso in (2, 3)
+        min_score = 0.45 if es_lateral else 0.52
+        requeridas = (
+            min_detectadas
+            if min_detectadas is not None
+            else (max(1, total // 2) if es_lateral else max(1, (total * 2 + 2) // 3))
+        )
+        detectadas = 0
+        muy_lejos = 0
+
+        for img in imagenes_list:
+            frame = self._decodificar_frame(img)
+            if frame is None or frame.size == 0:
+                continue
+
+            faces, frame_ok = self._detectar_con_rotacion(frame, min_score=min_score)
+            if faces is not None and len(faces) > 0:
+                ancho = frame_ok.shape[1]
+                cara = max(faces, key=lambda f: (f[2] * f[3]) * f[14]) if len(faces) > 1 else faces[0]
+                ancho_rel = float(cara[2]) / float(ancho)
+                if ancho_rel < 0.08:
+                    muy_lejos += 1
+                else:
+                    detectadas += 1
+
+        valido = detectadas >= requeridas
+        if valido:
+            mensaje = f"Detección YuNet válida ({detectadas}/{total} tomas)."
+        elif muy_lejos > 0 and detectadas == 0:
+            mensaje = f"Rostro muy lejos ({detectadas}/{total} válidas). Acércate y repite el escaneo."
+        else:
+            pista = "gira un poco menos la cabeza" if es_lateral else "mira al centro con buena luz"
+            mensaje = (
+                f"YuNet perdió la detección ({detectadas}/{total} válidas, mín. {requeridas}). "
+                f"Repite este escaneo y {pista}."
+            )
+
+        return {
+            "valido": valido,
+            "detectadas": detectadas,
+            "total": total,
+            "requeridas": requeridas,
+            "requiere_reescaneo": not valido,
+            "mensaje": mensaje,
+        }
+
     def registrar_rostros_multiples(
         self,
-        imagenes_list: List[Union[bytes, str, Path, np.ndarray]]
+        imagenes_list: List[Union[bytes, str, Path, np.ndarray]],
+        min_validos: Optional[int] = None,
     ) -> Tuple[bool, List[List[float]], List[np.ndarray], List[str]]:
         """
         Procesa una serie de fotografías (frente, perfiles, inclinaciones, distancias),
         extrayendo el vector de 128-d de cada fotograma válido.
-        
-        :return: (exito, lista_vectores_128, lista_recortes_bgr, lista_errores)
+        Si demasiadas tomas fueron rechazadas por YuNet, exige repetir el escaneo.
         """
         vectores_validos: List[List[float]] = []
         recortes_validos: List[np.ndarray] = []
         errores: List[str] = []
 
         for idx, img in enumerate(imagenes_list):
-            ok, vec, crop, err = self.registrar_rostro(img)
+            # Las primeras tomas son frontales (0.52); las siguientes pueden ser semi-perfiles (0.45)
+            score_paso = 0.52 if idx < 6 else 0.45
+            ok, vec, crop, err = self.registrar_rostro(img, min_score=score_paso)
             if ok and vec is not None:
                 vectores_validos.append(vec)
                 if crop is not None:
@@ -345,12 +464,20 @@ class FaceBiometricEngine:
             else:
                 errores.append(f"Foto #{idx + 1}: {err}")
 
-        # Se requiere al menos 1 rostro válido; idealmente 3 o más
-        if len(vectores_validos) > 0:
-            logger.info(f"Registro multi-ángulo completado: {len(vectores_validos)} vectores extraídos de {len(imagenes_list)} fotos.")
+        total = len(imagenes_list)
+        umbral_min = min_validos if min_validos is not None else (max(4, total // 2) if total >= 6 else 1)
+
+        if len(vectores_validos) >= umbral_min:
+            logger.info(f"Registro multi-ángulo completado: {len(vectores_validos)} vectores extraídos de {total} fotos.")
             return True, vectores_validos, recortes_validos, errores
+        elif len(vectores_validos) == 0:
+            msg = "YuNet no detectó un rostro claro en ninguna fotografía. Repite el escaneo."
+            return False, [], [], [msg] + errores
         else:
-            msg = "No se pudo detectar un rostro claro en ninguna de las fotos suministradas."
+            msg = (
+                f"YuNet rechazó demasiadas tomas ({len(vectores_validos)}/{total} válidas, "
+                f"se requieren al menos {umbral_min}). Repite el escaneo con mejor encuadre."
+            )
             return False, [], [], [msg] + errores
 
     def identificar_rostro(

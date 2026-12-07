@@ -4,6 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Hoja de Impresión — Marcadores ArUco E9 (Laboratorio de Agronomía)</title>
+    <link rel="icon" type="image/png" href="/static/img/logo_agrovision.png">
     
     <!-- Google Fonts -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -404,9 +405,12 @@
     <main class="hoja-impresion">
         <!-- Encabezado de la Hoja -->
         <div class="encabezado-documento">
-            <div>
-                <h2>Laboratorio de Agronomía — Marcadores Fiduciarios Oficiales</h2>
-                <div class="subtitulo">Sistema de Supervisión Perimetral, Colorimetría e Inventario Instrumental</div>
+            <div style="display: flex; align-items: center; gap: 10px;">
+                <img src="/static/img/logo_agrovision.png" alt="AgroVision" style="width: 42px; height: 42px; border-radius: 10px; object-fit: contain; border: 1px solid #cbd5e1; padding: 2px; background: #fff;">
+                <div>
+                    <h2>Laboratorio de Agronomía — Marcadores Fiduciarios Oficiales</h2>
+                    <div class="subtitulo">Sistema de Supervisión Perimetral, Colorimetría e Inventario Instrumental</div>
+                </div>
             </div>
             <div class="meta-documento mono">
                 <div>Diccionario: DICT_4X4_50</div>
@@ -415,15 +419,15 @@
             </div>
         </div>
 
-        <!-- SECCIÓN 1: ETIQUETAS DE MESA (10x10 cm) -->
+        <!-- SECCIÓN 1: ETIQUETAS DE MESA (Medida configurada por marcador) -->
         <div class="seccion-titulo">
-            <strong>1. Marcadores de Delimitación de Mesa (10.0 × 10.0 cm)</strong>
+            <strong>1. Marcadores de Delimitación de Mesa / Zonas</strong>
             <span>Pegar en esquina superior de cada mesa de trabajo</span>
         </div>
 
         <div class="grid-etiquetas-mesa">
             {% for m in etiquetas_mesa %}
-            <div class="etiqueta-mesa-card" style="border-color: {{ m.color_hex }};">
+            <div class="etiqueta-mesa-card" style="border-color: {{ m.color_hex }}; width: {{ m.medida_cm or 10 }}cm; height: {{ m.medida_cm or 10 }}cm;">
                 <span class="tijeras-icon">✂ Cortar por la línea</span>
 
                 <div class="etiqueta-mesa-header">
@@ -434,31 +438,31 @@
                     <span class="etiqueta-mesa-badge mono" style="background-color: {{ m.color_hex }};">ID {{ m.id }}</span>
                 </div>
 
-                <div class="etiqueta-mesa-img-box">
+                <div class="etiqueta-mesa-img-box" style="width: {{ m.img_cm or 7.2 }}cm; height: {{ m.img_cm or 7.2 }}cm;">
                     <img src="/api/aruco/marker/{{ m.id }}.png?size=500" alt="ArUco ID {{ m.id }}">
                 </div>
 
                 <div class="etiqueta-mesa-footer mono">
                     <span>{{ m.rango }}</span>
                     <span>{{ m.aforo }}</span>
-                    <span>10 × 10 cm</span>
+                    <span>{{ m.medida_cm or 10 }} × {{ m.medida_cm or 10 }} cm</span>
                 </div>
             </div>
             {% endfor %}
         </div>
 
-        <!-- SECCIÓN 2: ETIQUETAS MINIATURA INSTRUMENTAL (3.5x3.5 cm) -->
+        <!-- SECCIÓN 2: ETIQUETAS MINIATURA INSTRUMENTAL -->
         <div class="seccion-titulo" style="margin-top: 14px;">
-            <strong>2. Marcadores Fiduciarios para Instrumental de Precisión (3.5 × 3.5 cm)</strong>
+            <strong>2. Marcadores Fiduciarios para Instrumental de Precisión</strong>
             <span>Adherir a la carcasa de equipos críticos para seguimiento continuo</span>
         </div>
 
         <div class="grid-etiquetas-instrumental">
             {% for inst in instrumentos %}
-            <div class="etiqueta-inst-card">
-                <span class="tijeras-icon" style="top: -8px; left: 4px; font-size: 8px;">✂ 3.5 cm</span>
+            <div class="etiqueta-inst-card" style="width: {{ inst.medida_cm or 3.5 }}cm; height: {{ (inst.medida_cm or 3.5) + 1.4 }}cm;">
+                <span class="tijeras-icon" style="top: -8px; left: 4px; font-size: 8px;">✂ {{ inst.medida_cm or 3.5 }} cm</span>
 
-                <div class="etiqueta-inst-img-box">
+                <div class="etiqueta-inst-img-box" style="width: {{ inst.img_cm or 3.2 }}cm; height: {{ inst.img_cm or 3.2 }}cm;">
                     <img src="/api/aruco/marker/{{ inst.id_aruco }}.png?size=280" alt="ArUco {{ inst.id_aruco }}">
                 </div>
 

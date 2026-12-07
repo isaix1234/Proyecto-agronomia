@@ -172,7 +172,7 @@ def sincronizar_dimensiones():
             INSERT INTO dw.dim_insumo (
                 id_insumo_oltp, codigo_sku, nombre_insumo, tipo,
                 unidad_medida, costo_unitario, id_aruco_asociado,
-                numero_lote, temperatura_almacen, estado_caducidad
+                numero_lote, temperatura_almacen, estado_caducidad, protocolo_iso17025
             )
             SELECT 
                 i.id AS id_insumo_oltp,
@@ -189,7 +189,15 @@ def sincronizar_dimensiones():
                     WHEN i.fecha_caducidad < CURRENT_DATE THEN 'CADUCADO'
                     WHEN i.fecha_caducidad <= CURRENT_DATE + INTERVAL '60 days' THEN 'POR_VENCER'
                     ELSE 'VIGENTE'
-                END AS estado_caducidad
+                END AS estado_caducidad,
+                CASE 
+                    WHEN i.fecha_caducidad < CURRENT_DATE THEN 
+                        '⛔ PROTOCOLO DE RETIRO INMEDIATO (ISO 17025): Cuarentena y baja contable por MERMA. Disposición como residuo químico según FDS.'
+                    WHEN i.fecha_caducidad <= CURRENT_DATE + INTERVAL '60 days' THEN 
+                        '⚠️ PROTOCOLO DE PREVENCIÓN (Método PEPS): Consumo prioritario en prácticas inmediatas. No abrir frascos nuevos del lote.'
+                    ELSE 
+                        '✅ ESTADO CONFORME: Almacenamiento estándar según compatibilidad química. Apto para docencia e investigación.'
+                END AS protocolo_iso17025
             FROM public.insumos i
             ON CONFLICT (id_insumo_oltp) DO UPDATE SET
                 codigo_sku = EXCLUDED.codigo_sku,
@@ -200,7 +208,8 @@ def sincronizar_dimensiones():
                 id_aruco_asociado = EXCLUDED.id_aruco_asociado,
                 numero_lote = EXCLUDED.numero_lote,
                 temperatura_almacen = EXCLUDED.temperatura_almacen,
-                estado_caducidad = EXCLUDED.estado_caducidad;
+                estado_caducidad = EXCLUDED.estado_caducidad,
+                protocolo_iso17025 = EXCLUDED.protocolo_iso17025;
         """))
 
     print("[OK] Todas las dimensiones (Usuario, Zona, Cámara, Insumo) sincronizadas.")

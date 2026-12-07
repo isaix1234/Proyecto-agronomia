@@ -6,6 +6,8 @@ import 'screens/camaras_screen.dart';
 import 'screens/insumos_screen.dart';
 import 'screens/alertas_screen.dart';
 import 'screens/credencial_screen.dart';
+import 'screens/configuracion_screen.dart';
+import 'screens/usuarios_screen.dart';
 import 'services/api_service.dart';
 import 'theme/app_theme.dart';
 
@@ -20,12 +22,24 @@ class AgroVisionApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'AgroVision E9',
+      title: 'AgroVision',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.darkTheme,
       home: const LoginScreen(),
     );
   }
+}
+
+class _TabItem {
+  final Widget screen;
+  final String titulo;
+  final NavigationDestination destination;
+
+  const _TabItem({
+    required this.screen,
+    required this.titulo,
+    required this.destination,
+  });
 }
 
 class MainNavigationShell extends StatefulWidget {
@@ -41,9 +55,7 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
   int _currentIndex = 0;
 
   void _onNavigate(int index) {
-    final maxIndex = widget.usuario.esAlumno ? 1 : 4;
-    final target = index.clamp(0, maxIndex);
-    setState(() => _currentIndex = target);
+    setState(() => _currentIndex = index);
   }
 
   void _confirmarCerrarSesion() {
@@ -91,99 +103,198 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
 
   @override
   Widget build(BuildContext context) {
-    final esAlumno = widget.usuario.esAlumno;
+    final bool esAlumno = widget.usuario.esAlumno;
+    final bool esDocente = widget.usuario.esDocente;
+    final bool esLaboratorista = widget.usuario.esLaboratorista;
+    final bool esAdmin = widget.usuario.esAdmin;
 
-    // Vistas según rol institucional:
-    // Alumno: Solo Laboratorio (Mando) y su Acceso (Credencial)
-    // Docente / Admin: Acceso irrestricto (5 pestañas)
-    final List<Widget> screens = esAlumno
-        ? [
-            DashboardScreen(onNavigate: _onNavigate, esAlumno: true),
-            CredencialScreen(usuarioInicial: widget.usuario, modoSoloLectura: true),
-          ]
-        : [
-            DashboardScreen(onNavigate: _onNavigate, esAlumno: false),
-            const CamarasScreen(),
-            const InsumosScreen(),
-            const AlertasScreen(),
-            CredencialScreen(usuarioInicial: widget.usuario, modoSoloLectura: false),
-          ];
+    // Configuración estricta de pestañas según control de acceso basado en roles (RBAC)
+    final List<_TabItem> tabs = [];
 
-    final List<String> titulos = esAlumno
-        ? [
-            'Laboratorio de Agronomía',
-            'Mi Credencial y Acceso',
-          ]
-        : [
-            'Centro de Mando',
-            'Cámaras y PTZ',
-            'Inventario y Lotes',
-            'Alertas de Bioseguridad',
-            'Credencial Digital',
-          ];
+    if (esAlumno) {
+      // ROL ALUMNO: Acceso exclusivo a Aforo Dinámico y Credencial QR de Entrada
+      tabs.addAll([
+        _TabItem(
+          screen: DashboardScreen(onNavigate: _onNavigate, esAlumno: true),
+          titulo: 'Aforo del Laboratorio',
+          destination: const NavigationDestination(
+            icon: Icon(Icons.dashboard_outlined),
+            selectedIcon: Icon(Icons.dashboard_rounded, color: AppTheme.agroCyan),
+            label: 'Aforo',
+          ),
+        ),
+        _TabItem(
+          screen: CredencialScreen(usuarioInicial: widget.usuario, modoSoloLectura: true),
+          titulo: 'Credencial Digital',
+          destination: const NavigationDestination(
+            icon: Icon(Icons.badge_outlined),
+            selectedIcon: Icon(Icons.badge_rounded, color: AppTheme.agroCyan),
+            label: 'Mi Carnet',
+          ),
+        ),
+      ]);
+    } else if (esDocente) {
+      // ROL DOCENTE: Centro de Mando, Streaming de Cámaras, Alertas perimetrales y Credencial
+      tabs.addAll([
+        _TabItem(
+          screen: DashboardScreen(onNavigate: _onNavigate, esAlumno: false),
+          titulo: 'Centro de Mando',
+          destination: const NavigationDestination(
+            icon: Icon(Icons.dashboard_outlined),
+            selectedIcon: Icon(Icons.dashboard_rounded, color: AppTheme.agroPrimary),
+            label: 'Mando',
+          ),
+        ),
+        _TabItem(
+          screen: const CamarasScreen(),
+          titulo: 'Cámaras y PTZ',
+          destination: const NavigationDestination(
+            icon: Icon(Icons.videocam_outlined),
+            selectedIcon: Icon(Icons.videocam_rounded, color: AppTheme.agroPrimary),
+            label: 'Cámaras',
+          ),
+        ),
+        _TabItem(
+          screen: const AlertasScreen(),
+          titulo: 'Alertas de Bioseguridad',
+          destination: const NavigationDestination(
+            icon: Icon(Icons.shield_outlined),
+            selectedIcon: Icon(Icons.shield_rounded, color: AppTheme.agroPrimary),
+            label: 'Alertas',
+          ),
+        ),
+        _TabItem(
+          screen: CredencialScreen(usuarioInicial: widget.usuario, modoSoloLectura: false),
+          titulo: 'Credencial Digital',
+          destination: const NavigationDestination(
+            icon: Icon(Icons.badge_outlined),
+            selectedIcon: Icon(Icons.badge_rounded, color: AppTheme.agroPrimary),
+            label: 'Credencial',
+          ),
+        ),
+      ]);
+    } else if (esLaboratorista) {
+      // ROL LABORATORISTA: Mando, Inventario y Lotes ISO 17025, Supervisión de Mesas y Credencial
+      tabs.addAll([
+        _TabItem(
+          screen: DashboardScreen(onNavigate: _onNavigate, esAlumno: false),
+          titulo: 'Centro de Mando',
+          destination: const NavigationDestination(
+            icon: Icon(Icons.dashboard_outlined),
+            selectedIcon: Icon(Icons.dashboard_rounded, color: AppTheme.agroPrimary),
+            label: 'Mando',
+          ),
+        ),
+        _TabItem(
+          screen: const InsumosScreen(),
+          titulo: 'Inventario y Lotes ISO 17025',
+          destination: const NavigationDestination(
+            icon: Icon(Icons.inventory_2_outlined),
+            selectedIcon: Icon(Icons.inventory_2_rounded, color: AppTheme.agroPrimary),
+            label: 'Insumos',
+          ),
+        ),
+        _TabItem(
+          screen: const CamarasScreen(),
+          titulo: 'Supervisión de Mesas',
+          destination: const NavigationDestination(
+            icon: Icon(Icons.videocam_outlined),
+            selectedIcon: Icon(Icons.videocam_rounded, color: AppTheme.agroPrimary),
+            label: 'Cámaras',
+          ),
+        ),
+        _TabItem(
+          screen: CredencialScreen(usuarioInicial: widget.usuario, modoSoloLectura: false),
+          titulo: 'Credencial Digital',
+          destination: const NavigationDestination(
+            icon: Icon(Icons.badge_outlined),
+            selectedIcon: Icon(Icons.badge_rounded, color: AppTheme.agroPrimary),
+            label: 'Credencial',
+          ),
+        ),
+      ]);
+    } else {
+      // ROL ADMINISTRADOR: Acceso irrestricto a todas las herramientas
+      tabs.addAll([
+        _TabItem(
+          screen: DashboardScreen(onNavigate: _onNavigate, esAlumno: false),
+          titulo: 'Centro de Mando',
+          destination: const NavigationDestination(
+            icon: Icon(Icons.dashboard_outlined),
+            selectedIcon: Icon(Icons.dashboard_rounded, color: AppTheme.agroPrimary),
+            label: 'Mando',
+          ),
+        ),
+        _TabItem(
+          screen: const CamarasScreen(),
+          titulo: 'Cámaras y PTZ',
+          destination: const NavigationDestination(
+            icon: Icon(Icons.videocam_outlined),
+            selectedIcon: Icon(Icons.videocam_rounded, color: AppTheme.agroPrimary),
+            label: 'Cámaras',
+          ),
+        ),
+        _TabItem(
+          screen: const InsumosScreen(),
+          titulo: 'Inventario y Lotes',
+          destination: const NavigationDestination(
+            icon: Icon(Icons.inventory_2_outlined),
+            selectedIcon: Icon(Icons.inventory_2_rounded, color: AppTheme.agroPrimary),
+            label: 'Insumos',
+          ),
+        ),
+        _TabItem(
+          screen: const AlertasScreen(),
+          titulo: 'Alertas de Bioseguridad',
+          destination: const NavigationDestination(
+            icon: Icon(Icons.shield_outlined),
+            selectedIcon: Icon(Icons.shield_rounded, color: AppTheme.agroPrimary),
+            label: 'Alertas',
+          ),
+        ),
+        _TabItem(
+          screen: CredencialScreen(usuarioInicial: widget.usuario, modoSoloLectura: false),
+          titulo: 'Credencial Digital',
+          destination: const NavigationDestination(
+            icon: Icon(Icons.badge_outlined),
+            selectedIcon: Icon(Icons.badge_rounded, color: AppTheme.agroPrimary),
+            label: 'Credencial',
+          ),
+        ),
+      ]);
+    }
 
-    final List<NavigationDestination> destinations = esAlumno
-        ? const [
-            NavigationDestination(
-              icon: Icon(Icons.dashboard_outlined),
-              selectedIcon: Icon(Icons.dashboard_rounded, color: AppTheme.agroCyan),
-              label: 'Laboratorio',
-            ),
-            NavigationDestination(
-              icon: Icon(Icons.badge_outlined),
-              selectedIcon: Icon(Icons.badge_rounded, color: AppTheme.agroCyan),
-              label: 'Mi Acceso',
-            ),
-          ]
-        : const [
-            NavigationDestination(
-              icon: Icon(Icons.dashboard_outlined),
-              selectedIcon: Icon(Icons.dashboard_rounded, color: AppTheme.agroPrimary),
-              label: 'Mando',
-            ),
-            NavigationDestination(
-              icon: Icon(Icons.videocam_outlined),
-              selectedIcon: Icon(Icons.videocam_rounded, color: AppTheme.agroPrimary),
-              label: 'Cámaras',
-            ),
-            NavigationDestination(
-              icon: Icon(Icons.inventory_2_outlined),
-              selectedIcon: Icon(Icons.inventory_2_rounded, color: AppTheme.agroPrimary),
-              label: 'Insumos',
-            ),
-            NavigationDestination(
-              icon: Icon(Icons.shield_outlined),
-              selectedIcon: Icon(Icons.shield_rounded, color: AppTheme.agroPrimary),
-              label: 'Alertas',
-            ),
-            NavigationDestination(
-              icon: Icon(Icons.badge_outlined),
-              selectedIcon: Icon(Icons.badge_rounded, color: AppTheme.agroPrimary),
-              label: 'Credencial',
-            ),
-          ];
-
-    final activeIndex = _currentIndex.clamp(0, screens.length - 1);
+    final activeIndex = _currentIndex.clamp(0, tabs.length - 1);
 
     return Scaffold(
       appBar: AppBar(
         title: Row(
           children: [
             Container(
-              width: 28,
-              height: 28,
+              width: 34,
+              height: 34,
               decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  colors: esAlumno
-                      ? [AppTheme.agroCyan, const Color(0xFF0284C7)]
-                      : [AppTheme.agroPrimary, AppTheme.agroAccent],
-                ),
-                borderRadius: BorderRadius.circular(8),
-              ),
-              child: Icon(
-                esAlumno ? Icons.school_rounded : Icons.eco_rounded,
                 color: Colors.white,
-                size: 18,
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(
+                  color: (esAlumno
+                          ? AppTheme.agroCyan
+                          : (esDocente
+                              ? const Color(0xFFF59E0B)
+                              : (esAdmin ? AppTheme.agroPrimary : const Color(0xFF10B981))))
+                      .withOpacity(0.6),
+                  width: 1.5,
+                ),
+              ),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(8.5),
+                child: Padding(
+                  padding: const EdgeInsets.all(2),
+                  child: Image.asset(
+                    'assets/images/logo_agrovision.png',
+                    fit: BoxFit.contain,
+                  ),
+                ),
               ),
             ),
             const SizedBox(width: 10),
@@ -193,7 +304,7 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Text(
-                    titulos[activeIndex],
+                    tabs[activeIndex].titulo,
                     style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
                     overflow: TextOverflow.ellipsis,
                   ),
@@ -214,12 +325,16 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
             decoration: BoxDecoration(
               color: esAlumno
                   ? AppTheme.agroCyan.withOpacity(0.18)
-                  : AppTheme.agroPrimaryDark.withOpacity(0.35),
+                  : (esDocente
+                      ? const Color(0xFFF59E0B).withOpacity(0.18)
+                      : AppTheme.agroPrimaryDark.withOpacity(0.35)),
               borderRadius: BorderRadius.circular(8),
               border: Border.all(
                 color: esAlumno
                     ? AppTheme.agroCyan.withOpacity(0.5)
-                    : AppTheme.agroPrimary.withOpacity(0.5),
+                    : (esDocente
+                        ? const Color(0xFFF59E0B).withOpacity(0.5)
+                        : AppTheme.agroPrimary.withOpacity(0.5)),
               ),
             ),
             child: Row(
@@ -228,22 +343,52 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
                   width: 6,
                   height: 6,
                   decoration: BoxDecoration(
-                    color: esAlumno ? AppTheme.agroCyan : AppTheme.agroPrimary,
+                    color: esAlumno
+                        ? AppTheme.agroCyan
+                        : (esDocente ? const Color(0xFFF59E0B) : AppTheme.agroPrimary),
                     shape: BoxShape.circle,
                   ),
                 ),
                 const SizedBox(width: 6),
                 Text(
-                  esAlumno ? 'ALUMNO' : (widget.usuario.esAdmin ? 'ADMIN' : 'DOCENTE'),
+                  widget.usuario.rolEtiqueta.toUpperCase(),
                   style: AppTheme.monoStyle(
                     fontSize: 10,
                     fontWeight: FontWeight.w700,
-                    color: esAlumno ? AppTheme.agroCyan : AppTheme.agroPrimaryLight,
+                    color: esAlumno
+                        ? AppTheme.agroCyan
+                        : (esDocente ? const Color(0xFFFBBF24) : AppTheme.agroPrimaryLight),
                   ),
                 ),
               ],
             ),
           ),
+
+          // Botón Registro y Biometría Facial (Admin y Docente)
+          if (!esAlumno)
+            IconButton(
+              icon: const Icon(Icons.face_retouching_natural_rounded, color: AppTheme.agroPrimary, size: 22),
+              tooltip: 'Directorio y Registro Biométrico',
+              onPressed: () {
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (_) => const UsuariosScreen()),
+                );
+              },
+            ),
+
+          // Botón Configuración y Diagnóstico (Solo personal autorizado, no alumnos)
+          if (!esAlumno)
+            IconButton(
+              icon: const Icon(Icons.settings_outlined, color: Colors.white70, size: 20),
+              tooltip: 'Configuración y Diagnóstico',
+              onPressed: () {
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (_) => const ConfiguracionScreen()),
+                );
+              },
+            ),
 
           // Botón Cerrar Sesión
           IconButton(
@@ -256,7 +401,7 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
       ),
       body: IndexedStack(
         index: activeIndex,
-        children: screens,
+        children: tabs.map((t) => t.screen).toList(),
       ),
       bottomNavigationBar: Container(
         decoration: BoxDecoration(
@@ -275,7 +420,7 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
           onDestinationSelected: (idx) => setState(() => _currentIndex = idx),
           backgroundColor: Colors.transparent,
           indicatorColor: (esAlumno ? AppTheme.agroCyan : AppTheme.agroPrimary).withOpacity(0.2),
-          destinations: destinations,
+          destinations: tabs.map((t) => t.destination).toList(),
         ),
       ),
     );

@@ -51,6 +51,7 @@ class Usuario(Base):
     foto_referencia_url = Column(String(255), nullable=True)  # URL pública estática
     foto_path = Column(String(255), nullable=True)            # Ruta absoluta en el servidor
     vector_facial = Column(Text, nullable=True)               # Embedding facial JSON (128 floats SFace)
+    password_hash = Column(String(255), nullable=True)        # Hash seguro de contraseña (Werkzeug)
     activo = Column(Boolean, default=True, nullable=False)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
 
@@ -68,6 +69,7 @@ class Usuario(Base):
             "foto_referencia_url": self.foto_referencia_url,
             "foto_path": self.foto_path,
             "tiene_biometria": bool(self.vector_facial),
+            "tiene_password": bool(self.password_hash),
             "activo": self.activo,
             "created_at": self.created_at.isoformat() if self.created_at else None
         }
@@ -106,6 +108,7 @@ class Camara(Base):
             "nombre": self.nombre,
             "ip_camara": self.ip_camara,
             "puerto": self.puerto,
+            "usuario_rtsp": self.usuario_rtsp,
             "tipo_stream": self.tipo_stream,
             "ubicacion_zona": self.ubicacion_zona,
             "funcion": self.funcion,
@@ -131,6 +134,8 @@ class BitacoraAcceso(Base):
     tipo_evento = Column(String(30), nullable=False)  # 'ENTRADA', 'SALIDA', 'ACCESO_DENEGADO'
     fecha_hora = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
     nivel_confianza = Column(Float, nullable=True)
+    track_id = Column(Integer, nullable=True)
+    captura_path = Column(String(255), nullable=True)
 
     usuario = relationship("Usuario", back_populates="accesos")
     camara = relationship("Camara", back_populates="accesos")
@@ -139,8 +144,13 @@ class BitacoraAcceso(Base):
         return {
             "id": self.id,
             "id_usuario": self.id_usuario,
+            "matricula": self.usuario.matricula if self.usuario else None,
             "nombre_usuario": self.usuario.nombre_completo if self.usuario else "Desconocido",
             "rol_usuario": self.usuario.rol.nombre if (self.usuario and self.usuario.rol) else "Intruso",
+            "correo_usuario": self.usuario.correo if self.usuario else None,
+            "foto_referencia_url": self.usuario.foto_referencia_url if self.usuario else None,
+            "captura_url": self.captura_path,
+            "track_id": self.track_id,
             "id_camara": self.id_camara,
             "nombre_camara": self.camara.nombre if self.camara else None,
             "tipo_evento": self.tipo_evento,
@@ -358,5 +368,44 @@ class MovimientoInsumo(Base):
             "fecha_formateada": self.fecha_hora.strftime("%Y-%m-%d %H:%M:%S") if self.fecha_hora else None,
             "motivo": self.motivo or ""
         }
+
+
+class ConfigAruco(Base):
+    """
+    Configuración dinámica por marcador ArUco (DICT_4X4_50, IDs 0..49):
+    permite personalizar zona asignada, color del polígono, medida física (cm)
+    y tamaño/expansión de zona en visión por computadora.
+    """
+    __tablename__ = "config_aruco"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    marker_id = Column(Integer, unique=True, nullable=False)
+    etiqueta = Column(String(120), nullable=False)
+    zona_codigo = Column(String(50), nullable=False, default="Verde_Teoria")
+    color_hex = Column(String(16), nullable=False, default="#10b981")
+    es_critica = Column(Boolean, default=False, nullable=False)
+    medida_cm = Column(Float, default=10.0, nullable=False)
+    escala_zona = Column(Float, default=4.8, nullable=False)
+    factor_ancho = Column(Float, default=1.15, nullable=False)
+    factor_alto = Column(Float, default=1.10, nullable=False)
+    activo = Column(Boolean, default=True, nullable=False)
+    updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
+
+    def to_dict(self) -> dict:
+        return {
+            "id": self.id,
+            "marker_id": self.marker_id,
+            "etiqueta": self.etiqueta,
+            "zona_codigo": self.zona_codigo,
+            "color_hex": self.color_hex,
+            "es_critica": bool(self.es_critica),
+            "medida_cm": round(float(self.medida_cm or 10.0), 2),
+            "escala_zona": round(float(self.escala_zona or 4.8), 2),
+            "factor_ancho": round(float(self.factor_ancho or 1.15), 2),
+            "factor_alto": round(float(self.factor_alto or 1.10), 2),
+            "activo": bool(self.activo),
+            "updated_at": self.updated_at.isoformat() if self.updated_at else None,
+        }
+
 
 

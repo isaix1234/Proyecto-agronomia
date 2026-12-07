@@ -45,6 +45,9 @@ class Usuario {
   /// Retorna true si el usuario es administrador
   bool get esAdmin => (idRol == 1) || rolNombre.toLowerCase().contains('admin');
 
+  /// Retorna true si el usuario es laboratorista
+  bool get esLaboratorista => (idRol == 4) || rolNombre.toLowerCase().contains('laboratorio') || rolNombre.toLowerCase().contains('laboratorista');
+
   /// Retorna true si tiene privilegios para acceder a toda la plataforma (Admin, Docente, Laboratorista)
   bool get tieneAccesoTotal => !esAlumno;
 
@@ -52,6 +55,7 @@ class Usuario {
   String get rolEtiqueta {
     if (esAdmin) return 'Administrador';
     if (esDocente) return 'Docente';
+    if (esLaboratorista) return 'Laboratorista';
     if (esAlumno) return 'Alumno Agronomía';
     return rolNombre.isNotEmpty ? rolNombre : 'Personal';
   }

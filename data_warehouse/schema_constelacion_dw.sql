@@ -84,7 +84,8 @@ CREATE TABLE IF NOT EXISTS dw.dim_insumo (
     id_aruco_asociado INT,
     numero_lote VARCHAR(50),
     temperatura_almacen VARCHAR(50) DEFAULT 'Ambiente',
-    estado_caducidad VARCHAR(20) DEFAULT 'VIGENTE' -- 'VIGENTE', 'POR_VENCER', 'CADUCADO'
+    estado_caducidad VARCHAR(20) DEFAULT 'VIGENTE', -- 'VIGENTE', 'POR_VENCER', 'CADUCADO'
+    protocolo_iso17025 TEXT NULL -- Recomendación normativa ISO/IEC 17025 y bioseguridad
 );
 
 -- =============================================================================

@@ -323,22 +323,33 @@ class _CredencialScreenState extends State<CredencialScreen> {
                     Row(
                       children: [
                         Container(
-                          width: 32,
-                          height: 32,
+                          width: 38,
+                          height: 38,
                           decoration: BoxDecoration(
-                            gradient: const LinearGradient(
-                              colors: [AppTheme.agroPrimary, AppTheme.agroAccent],
+                            color: Colors.white,
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(
+                              color: AppTheme.agroPrimary.withOpacity(0.45),
+                              width: 1.5,
                             ),
-                            borderRadius: BorderRadius.circular(8),
                           ),
-                          child: const Icon(Icons.eco_rounded, color: Colors.white, size: 20),
+                          child: ClipRRect(
+                            borderRadius: BorderRadius.circular(8.5),
+                            child: Padding(
+                              padding: const EdgeInsets.all(2),
+                              child: Image.asset(
+                                'assets/images/logo_agrovision.png',
+                                fit: BoxFit.contain,
+                              ),
+                            ),
+                          ),
                         ),
                         const SizedBox(width: 10),
                         const Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              'AGROVISION E9',
+                              'AGROVISION',
                               style: TextStyle(
                                 fontSize: 13,
                                 fontWeight: FontWeight.w800,

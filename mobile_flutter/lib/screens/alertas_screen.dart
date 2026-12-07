@@ -5,6 +5,7 @@ import '../services/api_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/glass_card.dart';
 import '../widgets/status_badge.dart';
+import 'evidencia_forense_screen.dart';
 
 /// Pantalla de Gestión y Monitoreo de Alertas de Bioseguridad e Intrusiones
 class AlertasScreen extends StatefulWidget {
@@ -130,6 +131,14 @@ class _AlertasScreenState extends State<AlertasScreen> {
                                 margin: const EdgeInsets.only(bottom: 12),
                                 glowing: !alerta.resuelta && alerta.severidad == 'CRITICA',
                                 glowColor: AppTheme.dangerRed,
+                                onTap: () {
+                                  Navigator.push(
+                                    context,
+                                    MaterialPageRoute(
+                                      builder: (_) => EvidenciaForenseScreen(alerta: alerta),
+                                    ),
+                                  ).then((_) => _cargarAlertas());
+                                },
                                 child: Column(
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [

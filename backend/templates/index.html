@@ -3,7 +3,8 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>AgroVision E9 — Control Biométrico Facial y Monitoreo de Laboratorio</title>
+    <title>AgroVision — Control Biométrico Facial y Monitoreo de Laboratorio</title>
+    <link rel="icon" type="image/png" href="/static/img/logo_agrovision.png">
     
     <!-- Tailwind CSS (Play CDN con configuración personalizada) -->
     <script src="https://cdn.tailwindcss.com"></script>
@@ -87,10 +88,8 @@
     <aside class="hidden md:flex flex-col w-72 glass-panel border-r border-slate-800/80 p-5 shrink-0 z-20">
         <!-- Logo y Encabezado de Marca -->
         <div class="flex items-center space-x-3 pb-6 border-b border-slate-800">
-            <div class="relative flex items-center justify-center w-11 h-11 rounded-xl bg-gradient-to-br from-emerald-500 to-teal-700 shadow-lg shadow-emerald-500/20 text-white font-bold">
-                <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z"></path>
-                </svg>
+            <div class="relative flex items-center justify-center w-12 h-12 rounded-2xl bg-white p-1 shadow-lg shadow-emerald-500/20 border border-emerald-500/40 shrink-0">
+                <img src="/static/img/logo_agrovision.png" alt="Logo AgroVision" class="w-full h-full object-contain rounded-xl">
                 <span class="absolute -top-1 -right-1 flex h-3 w-3">
                     <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
                     <span class="relative inline-flex rounded-full h-3 w-3 bg-emerald-500"></span>
@@ -98,7 +97,7 @@
             </div>
             <div>
                 <h1 class="text-lg font-bold tracking-tight text-white flex items-center gap-1.5">
-                    AgroVision <span class="text-xs px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-400 font-mono font-semibold">E9</span>
+                    AgroVision
                 </h1>
                 <p class="text-xs text-slate-400 font-medium">Laboratorio de Agronomía</p>
             </div>
@@ -185,10 +184,8 @@
         <!-- Barra Superior (Mobile + Desktop) -->
         <header class="sticky top-0 z-30 glass-panel border-b border-slate-800/80 px-4 md:px-8 py-3.5 flex items-center justify-between">
             <div class="flex items-center space-x-3">
-                <div class="md:hidden flex items-center justify-center w-9 h-9 rounded-lg bg-emerald-500 text-slate-950 font-bold">
-                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z"></path>
-                    </svg>
+                <div class="md:hidden flex items-center justify-center w-10 h-10 rounded-xl bg-white p-0.5 border border-emerald-500/40 shrink-0">
+                    <img src="/static/img/logo_agrovision.png" alt="AgroVision" class="w-full h-full object-contain rounded-lg">
                 </div>
                 <div>
                     <h2 id="header-title" class="text-base md:text-xl font-bold text-white tracking-tight">Monitoreo en Vivo</h2>
@@ -218,7 +215,7 @@
         </header>
 
         <!-- Contenedor Dinámico de Vistas -->
-        <div class="p-4 md:p-8 space-y-6 max-w-7xl w-full mx-auto">
+        <div class="p-4 md:p-8 space-y-6 max-w-[1440px] w-full mx-auto">
 
             <!-- Banner Global de Alertas de Caducidad y Bioseguridad -->
             <div id="banner-alerta-caducidad-global" class="hidden p-4 rounded-2xl bg-gradient-to-r from-rose-950/70 via-rose-900/40 to-slate-900/80 border border-rose-500/60 text-rose-200 text-xs flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 shadow-2xl backdrop-blur-md">
@@ -316,33 +313,98 @@
                     </div>
                 </div>
 
-                <!-- Cuadrícula de Cámaras en Vivo -->
-                <div>
-                    <div class="flex items-center justify-between mb-4">
-                        <h3 class="text-base md:text-lg font-bold text-white flex items-center gap-2">
-                            <span>Transmisiones en Tiempo Real</span>
-                            <span id="contador-cuadricula" class="text-xs px-2 py-0.5 rounded-md bg-slate-800 text-slate-300 font-mono">0 fuentes</span>
-                        </h3>
-                        <button onclick="abrirModalCamara()" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-slate-950 font-semibold text-xs md:text-sm transition shadow-lg shadow-emerald-500/20">
-                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path>
-                            </svg>
-                            <span>Nueva Cámara</span>
-                        </button>
-                    </div>
+                <!-- ========================================================= -->
+                <!-- ÁREA VMS: PANEL LATERAL DE IDENTIFICACIÓN + VIDEO EN VIVO  -->
+                <!-- ========================================================= -->
+                <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
 
-                    <div id="grid-camaras" class="grid grid-cols-1 md:grid-cols-2 gap-5">
-                        <!-- Las tarjetas de video con controles PTZ se insertan dinámicamente -->
-                        <div class="col-span-full py-16 text-center text-slate-400 glass-card rounded-2xl border border-dashed border-slate-800">
-                            <div class="inline-flex p-3 rounded-full bg-slate-900 mb-3 text-slate-500">
-                                <svg class="w-8 h-8 animate-spin" fill="none" viewBox="0 0 24 24">
-                                    <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
-                                    <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
-                                </svg>
+                    <!-- Panel Lateral Izquierdo: Sujetos por ID (Registro vs Captura en Vivo) -->
+                    <aside id="vms-identificaciones-panel" class="lg:col-span-5 xl:col-span-4 glass-panel rounded-2xl border border-slate-800 overflow-hidden shadow-2xl flex flex-col">
+                        <div class="p-4 bg-slate-900/90 border-b border-slate-800 space-y-3">
+                            <div class="flex items-center justify-between gap-2">
+                                <div>
+                                    <div class="flex items-center gap-2">
+                                        <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+                                        <h3 class="text-sm md:text-base font-bold text-white tracking-tight">Identificación por ID</h3>
+                                    </div>
+                                    <p class="text-[11px] text-slate-400">Seguimiento en sala y ficha de registro</p>
+                                </div>
+                                <div class="flex items-center gap-1.5">
+                                    <span id="vms-badge-aforo" class="px-2 py-1 rounded-lg text-[11px] font-mono font-bold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
+                                        0 / 25
+                                    </span>
+                                    <button onclick="abrirReporteAccesosImpresion(true)" title="Imprimir reporte de acceso del día" class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-white text-[11px] font-bold transition shadow-sm">
+                                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"></path>
+                                        </svg>
+                                        <span>Reporte Día</span>
+                                    </button>
+                                </div>
                             </div>
-                            <p class="text-sm font-medium">Cargando flujos de video...</p>
+
+                            <!-- Selector de Modo del Panel Lateral -->
+                            <div class="grid grid-cols-2 gap-1 p-1 rounded-xl bg-slate-950/90 border border-slate-800 text-[11px]">
+                                <button onclick="cambiarModoPanelVms('vivo')" id="vms-tab-vivo" class="py-1.5 px-2 rounded-lg font-bold bg-emerald-500 text-slate-950 transition shadow-sm">
+                                    En Vivo (<span id="vms-count-vivo">0</span>)
+                                </button>
+                                <button onclick="cambiarModoPanelVms('hoy')" id="vms-tab-hoy" class="py-1.5 px-2 rounded-lg font-semibold text-slate-400 hover:text-white transition">
+                                    Identificados Hoy (<span id="vms-count-hoy">0</span>)
+                                </button>
+                            </div>
+
+                            <!-- Buscador y Filtro de Estado -->
+                            <div class="flex items-center gap-2">
+                                <div class="relative flex-1">
+                                    <svg class="w-3.5 h-3.5 text-slate-500 absolute left-2.5 top-1/2 -translate-y-1/2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path>
+                                    </svg>
+                                    <input type="text" id="vms-busqueda" oninput="renderizarPanelVms()" placeholder="Buscar ID #, nombre, matrícula..." class="w-full pl-8 pr-2.5 py-1.5 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500">
+                                </div>
+                                <select id="vms-filtro-estado" onchange="renderizarPanelVms()" class="px-2 py-1.5 rounded-xl bg-slate-950 border border-slate-700 text-[11px] text-slate-200 focus:outline-none focus:border-emerald-500">
+                                    <option value="todos">Todos</option>
+                                    <option value="conocidos">Registrados</option>
+                                    <option value="desconocidos">No Reg.</option>
+                                </select>
+                            </div>
+                        </div>
+
+                        <!-- Lista de Tarjetas Comparativas (Foto Registro vs Captura en Vivo) -->
+                        <div id="vms-lista-sujetos" class="p-3 space-y-2.5 max-h-[560px] overflow-y-auto bg-slate-950/40">
+                            <div class="py-10 text-center text-slate-500 text-xs">
+                                Esperando detecciones en cámara...
+                            </div>
+                        </div>
+                    </aside>
+
+                    <!-- Columna Derecha: Transmisiones en Tiempo Real -->
+                    <div class="lg:col-span-7 xl:col-span-8">
+                        <div class="flex items-center justify-between mb-4">
+                            <h3 class="text-base md:text-lg font-bold text-white flex items-center gap-2">
+                                <span>Transmisiones en Tiempo Real</span>
+                                <span id="contador-cuadricula" class="text-xs px-2 py-0.5 rounded-md bg-slate-800 text-slate-300 font-mono">0 fuentes</span>
+                            </h3>
+                            <button onclick="abrirModalCamara()" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-slate-950 font-semibold text-xs md:text-sm transition shadow-lg shadow-emerald-500/20">
+                                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path>
+                                </svg>
+                                <span>Nueva Cámara</span>
+                            </button>
+                        </div>
+
+                        <div id="grid-camaras" class="grid grid-cols-1 gap-5">
+                            <!-- Las tarjetas de video con controles PTZ se insertan dinámicamente -->
+                            <div class="col-span-full py-16 text-center text-slate-400 glass-card rounded-2xl border border-dashed border-slate-800">
+                                <div class="inline-flex p-3 rounded-full bg-slate-900 mb-3 text-slate-500">
+                                    <svg class="w-8 h-8 animate-spin" fill="none" viewBox="0 0 24 24">
+                                        <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                                        <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                                    </svg>
+                                </div>
+                                <p class="text-sm font-medium">Cargando flujos de video...</p>
+                            </div>
                         </div>
                     </div>
+
                 </div>
 
                 <!-- ========================================================= -->
@@ -413,12 +475,36 @@
                         <h3 class="text-lg font-bold text-white">Cámaras IP y Dispositivos de Captura</h3>
                         <p class="text-xs text-slate-400">Clasificación por propósito: Acceso Biométrico vs Supervisión de Mesas y ArUco</p>
                     </div>
-                    <button onclick="abrirModalCamara()" class="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-slate-950 font-semibold text-sm transition shadow-lg shadow-emerald-500/20">
-                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path>
-                        </svg>
-                        <span>Dar de Alta Cámara</span>
-                    </button>
+                    <div class="flex flex-wrap items-center gap-2.5">
+                        <button onclick="escanearYAutoSincronizarRed()" id="btn-auto-scan-camaras" title="Escanea la subred actual para encontrar cámaras Tapo C200 o RTSP si cambió la IP" class="inline-flex items-center justify-center gap-2 px-3.5 py-2.5 rounded-xl bg-cyan-500/20 hover:bg-cyan-500/30 text-cyan-300 border border-cyan-500/40 font-semibold text-xs md:text-sm transition">
+                            <svg class="w-4 h-4 animate-spin hidden" id="icon-scan-spin" fill="none" viewBox="0 0 24 24">
+                                <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                                <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                            </svg>
+                            <svg class="w-4 h-4" id="icon-scan-radar" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0zM10 7v3m0 0v3m0-3h3m-3 0H7"></path>
+                            </svg>
+                            <span>Escanear Red y Auto-Conectar</span>
+                        </button>
+                        <button onclick="abrirModalCamara()" class="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-slate-950 font-semibold text-sm transition shadow-lg shadow-emerald-500/20">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path>
+                            </svg>
+                            <span>Dar de Alta Cámara</span>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Banner de Segmento de Red Detectado y Auto-descubrimiento -->
+                <div id="banner-red-camaras" class="p-3.5 rounded-xl bg-slate-900/80 border border-slate-800 flex flex-col md:flex-row items-start md:items-center justify-between gap-3 text-xs">
+                    <div class="flex items-center gap-2.5">
+                        <span class="w-2.5 h-2.5 rounded-full bg-cyan-400 animate-pulse"></span>
+                        <span class="text-slate-400">Subred Activa del Host:</span>
+                        <span id="label-subred-activa" class="font-mono text-cyan-300 font-bold">Detectando...</span>
+                    </div>
+                    <div id="status-camaras-scan-msg" class="text-slate-400 text-[11px] flex items-center gap-2">
+                        <span>Auto-detección activa: conmuta automáticamente si cambias entre Hotspot móvil y Wi-Fi</span>
+                    </div>
                 </div>
 
                 <!-- Tabla Responsiva de Cámaras -->
@@ -710,6 +796,16 @@
             <!-- PESTAÑA 4: ROLES Y PERMISOS                                   -->
             <!-- ============================================================= -->
             <section id="tab-roles" class="hidden space-y-6">
+                <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 glass-panel rounded-2xl p-4 border border-slate-800">
+                    <div>
+                        <h3 class="text-sm md:text-base font-bold text-white">Zonas ArUco y Permisos por Rol</h3>
+                        <p class="text-xs text-slate-400">Configura qué ID ArUco corresponde a cada zona, color, medida de impresión y tamaño del área virtual.</p>
+                    </div>
+                    <button onclick="abrirModalMarcadoresAruco()" class="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs transition shadow-sm shrink-0">
+                        <span>⚙️ Configurar Códigos y Zonas ArUco</span>
+                    </button>
+                </div>
+
                 <!-- Banner explicativo de zonas ArUco -->
                 <div class="glass-card rounded-2xl p-4 md:p-6 border border-slate-800 grid grid-cols-1 md:grid-cols-3 gap-4">
                     <div class="flex items-start space-x-3 p-3 rounded-xl bg-emerald-950/30 border border-emerald-800/30">
@@ -1008,6 +1104,8 @@
                         </select>
                     </div>
 
+                    <input type="text" id="aud-filtro-q" placeholder="Buscar nombre, matrícula, ID #..." class="px-3 py-1.5 rounded-xl bg-slate-900 border border-slate-700 text-white placeholder-slate-500 focus:outline-none focus:border-cyan-500 min-w-[200px]">
+
                     <button onclick="aplicarFiltrosAuditoria()" class="px-4 py-1.5 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white font-bold transition shadow-sm">
                         Filtrar
                     </button>
@@ -1015,6 +1113,18 @@
                     <button onclick="limpiarFiltrosAuditoria()" class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-semibold transition">
                         Limpiar
                     </button>
+
+                    <div class="flex items-center gap-2 ml-auto">
+                        <button onclick="abrirReporteAccesosImpresion(false)" class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold transition shadow-sm">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"></path>
+                            </svg>
+                            <span>Imprimir Reporte / PDF</span>
+                        </button>
+                        <button onclick="descargarReporteAccesosCsv()" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 font-semibold transition">
+                            <span>CSV</span>
+                        </button>
+                    </div>
                 </div>
 
                 <!-- 1. CONTENEDOR SUB-TAB: ACCESOS BIOMÉTRICOS -->
@@ -1024,16 +1134,17 @@
                             <thead class="bg-slate-900/90 text-slate-400 font-semibold border-b border-slate-800 text-[11px] uppercase tracking-wider">
                                 <tr>
                                     <th class="py-3 px-4">Fecha y Hora</th>
-                                    <th class="py-3 px-4">Usuario</th>
+                                    <th class="py-3 px-4">ID / Registro vs Vivo</th>
+                                    <th class="py-3 px-4">Matrícula / Usuario</th>
                                     <th class="py-3 px-4">Rol / Permiso</th>
                                     <th class="py-3 px-4">Cámara / Ubicación</th>
                                     <th class="py-3 px-4">Tipo Evento</th>
-                                    <th class="py-3 px-4">Confianza Biometría</th>
+                                    <th class="py-3 px-4">Confianza</th>
                                 </tr>
                             </thead>
                             <tbody id="tabla-auditoria-accesos-body" class="divide-y divide-slate-800/70 text-slate-300">
                                 <tr>
-                                    <td colspan="6" class="py-8 text-center text-slate-500">Cargando registros de acceso...</td>
+                                    <td colspan="7" class="py-8 text-center text-slate-500">Cargando registros de acceso...</td>
                                 </tr>
                             </tbody>
                         </table>
@@ -1144,7 +1255,7 @@
                     <svg class="w-5 h-5 text-emerald-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z"></path>
                     </svg>
-                    <span>Configurar Cámara Tapo / RTSP</span>
+                    <span id="modal-camara-titulo">Configurar Cámara Tapo / RTSP</span>
                 </h3>
                 <button onclick="cerrarModalCamara()" class="p-1 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition">
                     <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -1154,6 +1265,7 @@
             </div>
 
             <form id="form-camara" onsubmit="enviarFormularioCamara(event)" class="space-y-3.5">
+                <input type="hidden" id="cam-edit-id" value="">
                 <div>
                     <label class="block text-xs font-semibold text-slate-300 mb-1">Nombre Descriptivo *</label>
                     <input type="text" id="cam-nombre" required placeholder="Tapo C200 - Puerta Principal" class="w-full px-3.5 py-2 rounded-xl bg-slate-900 border border-slate-700 text-white placeholder-slate-500 text-sm focus:outline-none focus:border-emerald-500 transition">
@@ -1171,7 +1283,7 @@
                 <div class="grid grid-cols-2 gap-3">
                     <div>
                         <label class="block text-xs font-semibold text-slate-300 mb-1">Dirección IP *</label>
-                        <input type="text" id="cam-ip" required value="192.168.43.233" placeholder="192.168.43.233" class="w-full px-3.5 py-2 rounded-xl bg-slate-900 border border-slate-700 text-white font-mono text-sm focus:outline-none focus:border-emerald-500 transition">
+                        <input type="text" id="cam-ip" required value="192.168.1.102" placeholder="192.168.1.102" class="w-full px-3.5 py-2 rounded-xl bg-slate-900 border border-slate-700 text-white font-mono text-sm focus:outline-none focus:border-emerald-500 transition">
                     </div>
                     <div>
                         <label class="block text-xs font-semibold text-slate-300 mb-1">Puerto RTSP *</label>
@@ -1182,11 +1294,12 @@
                 <div class="grid grid-cols-2 gap-3">
                     <div>
                         <label class="block text-xs font-semibold text-slate-300 mb-1">Usuario RTSP *</label>
-                        <input type="text" id="cam-usuario" required value="isaix1234" class="w-full px-3.5 py-2 rounded-xl bg-slate-900 border border-slate-700 text-white text-sm focus:outline-none focus:border-emerald-500 transition">
+                        <input type="text" id="cam-usuario" required value="laboratorio" class="w-full px-3.5 py-2 rounded-xl bg-slate-900 border border-slate-700 text-white text-sm focus:outline-none focus:border-emerald-500 transition">
                     </div>
                     <div>
-                        <label class="block text-xs font-semibold text-slate-300 mb-1">Contraseña RTSP *</label>
-                        <input type="password" id="cam-password" required value="56t78.89H" class="w-full px-3.5 py-2 rounded-xl bg-slate-900 border border-slate-700 text-white text-sm focus:outline-none focus:border-emerald-500 transition">
+                        <label class="block text-xs font-semibold text-slate-300 mb-1">Contraseña RTSP <span id="cam-pass-req">*</span></label>
+                        <input type="password" id="cam-password" required value="" placeholder="Contraseña de la cámara" class="w-full px-3.5 py-2 rounded-xl bg-slate-900 border border-slate-700 text-white placeholder-slate-500 text-sm focus:outline-none focus:border-emerald-500 transition">
+                        <p id="cam-pass-hint" class="hidden text-[10px] text-slate-400 mt-1">Déjalo vacío para conservar la contraseña actual.</p>
                     </div>
                 </div>
 
@@ -1389,17 +1502,17 @@
     </div>
 
     <!-- ===================================================================== -->
-    <!-- 8. MODAL: MARCADORES ARUCO (DICT_4X4_50) PARA PRUEBAS Y DEMOSTRACIÓN -->
+    <!-- 8. MODAL: CONFIGURADOR Y MARCADORES ARUCO (DICT_4X4_50)               -->
     <!-- ===================================================================== -->
     <div id="modal-marcadores-aruco" class="fixed inset-0 z-50 hidden bg-slate-950/85 backdrop-blur-md flex items-center justify-center p-4">
-        <div class="glass-panel w-full max-w-2xl rounded-2xl border border-slate-800 p-5 md:p-6 space-y-4 shadow-2xl">
+        <div class="glass-panel w-full max-w-4xl max-h-[92vh] overflow-y-auto rounded-2xl border border-slate-800 p-5 md:p-6 space-y-4 shadow-2xl">
             <div class="flex items-center justify-between pb-3 border-b border-slate-800">
                 <div>
                     <h3 class="text-base font-bold text-white flex items-center gap-2">
-                        <span>Marcadores ArUco de Laboratorio</span>
-                        <span class="text-xs px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-400 font-mono">cv2.aruco.DICT_4X4_50</span>
+                        <span>Configurador de Marcadores y Zonas ArUco</span>
+                        <span class="text-xs px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-400 font-mono">DICT_4X4_50 (0–49)</span>
                     </h3>
-                    <p class="text-xs text-slate-400 mt-0.5">Muestra estos marcadores fiduciarios a la cámara para delimitar las mesas virtuales</p>
+                    <p class="text-xs text-slate-400 mt-0.5">Asigna zona, color, medida física de impresión (cm) y tamaño del polígono virtual por ID.</p>
                 </div>
                 <button onclick="cerrarModalMarcadoresAruco()" class="p-1 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition">
                     <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -1408,60 +1521,103 @@
                 </button>
             </div>
 
-            <div class="grid grid-cols-1 md:grid-cols-4 gap-3">
-                <!-- Zona Verde: ID 1 -->
-                <div class="p-3.5 rounded-xl bg-slate-900/90 border border-emerald-500/40 text-center space-y-2">
-                    <div class="flex items-center justify-center gap-1.5 text-xs font-bold text-emerald-400">
-                        <span class="w-2 h-2 rounded-full bg-emerald-400"></span> Zona Verde (ID 1)
-                    </div>
-                    <div class="bg-white p-2 rounded-lg mx-auto w-28 h-28 flex items-center justify-center shadow-md">
-                        <img src="/api/aruco/marker/1.png" alt="ArUco ID 1 Verde" class="w-full h-full object-contain">
-                    </div>
-                    <p class="text-[10px] text-slate-400">Teoría y Casilleros (1-10)</p>
-                    <a href="/api/aruco/marker/1.png" target="_blank" class="block text-xs text-emerald-400 hover:underline">Ver PNG ↗</a>
+            <!-- Marcadores configurados dinámicamente desde BD -->
+            <div>
+                <div class="flex items-center justify-between mb-2">
+                    <span class="text-xs font-bold uppercase tracking-wider text-slate-400">Marcadores Activos Configurados</span>
+                    <button type="button" onclick="resetFormularioArucoConfig()" class="text-xs px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-emerald-400 font-semibold border border-slate-700 transition">
+                        + Nuevo / Limpiar
+                    </button>
                 </div>
-
-                <!-- Zona Amarilla: ID 11 -->
-                <div class="p-3.5 rounded-xl bg-slate-900/90 border border-amber-500/40 text-center space-y-2">
-                    <div class="flex items-center justify-center gap-1.5 text-xs font-bold text-amber-400">
-                        <span class="w-2 h-2 rounded-full bg-amber-400"></span> Zona Amarilla (ID 11)
-                    </div>
-                    <div class="bg-white p-2 rounded-lg mx-auto w-28 h-28 flex items-center justify-center shadow-md">
-                        <img src="/api/aruco/marker/11.png" alt="ArUco ID 11 Amarillo" class="w-full h-full object-contain">
-                    </div>
-                    <p class="text-[10px] text-slate-400">Mesa de Suelos y pH (11-20)</p>
-                    <a href="/api/aruco/marker/11.png" target="_blank" class="block text-xs text-amber-400 hover:underline">Ver PNG ↗</a>
-                </div>
-
-                <!-- Zona Roja: ID 21 -->
-                <div class="p-3.5 rounded-xl bg-slate-900/90 border border-rose-500/50 text-center space-y-2">
-                    <div class="flex items-center justify-center gap-1.5 text-xs font-bold text-rose-400">
-                        <span class="w-2 h-2 rounded-full bg-rose-500 animate-ping"></span> Zona Roja (ID 21)
-                    </div>
-                    <div class="bg-white p-2 rounded-lg mx-auto w-28 h-28 flex items-center justify-center shadow-md border-2 border-rose-500">
-                        <img src="/api/aruco/marker/21.png" alt="ArUco ID 21 Rojo" class="w-full h-full object-contain">
-                    </div>
-                    <p class="text-[10px] text-slate-400">Microbiología Crítica (21-30)</p>
-                    <a href="/api/aruco/marker/21.png" target="_blank" class="block text-xs text-rose-400 hover:underline">Ver PNG ↗</a>
-                </div>
-
-                <!-- Instrumental: ID 40 -->
-                <div class="p-3.5 rounded-xl bg-slate-900/90 border border-cyan-500/40 text-center space-y-2">
-                    <div class="flex items-center justify-center gap-1.5 text-xs font-bold text-cyan-400">
-                        <span class="w-2 h-2 rounded-full bg-cyan-400"></span> Instrumental (ID 40)
-                    </div>
-                    <div class="bg-white p-2 rounded-lg mx-auto w-28 h-28 flex items-center justify-center shadow-md border border-cyan-500/30">
-                        <img src="/api/aruco/marker/40.png" alt="ArUco ID 40 pH Metro" class="w-full h-full object-contain">
-                    </div>
-                    <p class="text-[10px] text-slate-400">Medidor de pH Digital (>= 40)</p>
-                    <a href="/api/aruco/marker/40.png" target="_blank" class="block text-xs text-cyan-400 hover:underline">Ver PNG ↗</a>
+                <div id="aruco-config-lista" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                    <div class="col-span-full py-6 text-center text-xs text-slate-500">Cargando configuraciones ArUco...</div>
                 </div>
             </div>
+
+            <!-- Formulario para crear o editar un marcador ArUco -->
+            <form id="form-aruco-config" onsubmit="guardarConfigArucoWeb(event)" class="rounded-2xl bg-slate-900/80 border border-slate-800 p-4 space-y-3">
+                <div class="flex items-center justify-between">
+                    <h4 id="aruco-cfg-form-titulo" class="text-xs font-bold uppercase tracking-wider text-cyan-400">Personalizar Marcador ArUco</h4>
+                    <span class="text-[11px] text-slate-400">Aplica al instante en cámaras y hoja de impresión</span>
+                </div>
+
+                <div class="grid grid-cols-1 md:grid-cols-12 gap-3 items-start">
+                    <!-- Vista previa PNG del marcador -->
+                    <div class="md:col-span-3 flex flex-col items-center justify-center p-3 rounded-xl bg-slate-950 border border-slate-800 space-y-2">
+                        <div class="bg-white p-2 rounded-lg w-24 h-24 flex items-center justify-center">
+                            <img id="aruco-cfg-preview-img" src="/api/aruco/marker/1.png" alt="Preview ArUco" class="w-full h-full object-contain">
+                        </div>
+                        <a id="aruco-cfg-preview-link" href="/api/aruco/marker/1.png" target="_blank" class="text-[11px] text-cyan-400 hover:underline">Abrir PNG ↗</a>
+                    </div>
+
+                    <!-- Campos de configuración -->
+                    <div class="md:col-span-9 grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs">
+                        <div>
+                            <label class="block text-slate-400 font-semibold mb-1">ID ArUco (0–49) *</label>
+                            <input type="number" id="aruco-cfg-id" min="0" max="49" required value="1" oninput="actualizarPreviewArucoId()" class="w-full px-3 py-1.5 rounded-xl bg-slate-950 border border-slate-700 text-white font-mono focus:outline-none focus:border-emerald-500">
+                        </div>
+                        <div class="sm:col-span-2">
+                            <label class="block text-slate-400 font-semibold mb-1">Nombre / Etiqueta de Mesa *</label>
+                            <input type="text" id="aruco-cfg-etiqueta" required placeholder="Ej: Mesa 1 — Área Verde" class="w-full px-3 py-1.5 rounded-xl bg-slate-950 border border-slate-700 text-white focus:outline-none focus:border-emerald-500">
+                        </div>
+
+                        <div>
+                            <label class="block text-slate-400 font-semibold mb-1">Zona Asignada</label>
+                            <select id="aruco-cfg-zona" onchange="onCambioZonaPresetAruco()" class="w-full px-3 py-1.5 rounded-xl bg-slate-950 border border-slate-700 text-white focus:outline-none focus:border-emerald-500">
+                                <option value="Verde_Teoria">Zona Verde (Teoría)</option>
+                                <option value="Amarilla_Suelos">Zona Amarilla (Suelos)</option>
+                                <option value="Roja_Microbiologia">Zona Roja (Microbiología)</option>
+                                <option value="Instrumental_Sensible">Instrumental / Reactivo</option>
+                                <option value="Personalizada">Zona Personalizada</option>
+                            </select>
+                        </div>
+
+                        <div>
+                            <label class="block text-slate-400 font-semibold mb-1">Color del Polígono</label>
+                            <div class="flex items-center gap-2">
+                                <input type="color" id="aruco-cfg-color" value="#10b981" class="w-10 h-8 rounded-lg bg-slate-950 border border-slate-700 cursor-pointer p-0.5">
+                                <input type="text" id="aruco-cfg-color-hex" value="#10b981" oninput="document.getElementById('aruco-cfg-color').value=this.value" class="flex-1 px-2.5 py-1.5 rounded-xl bg-slate-950 border border-slate-700 text-white font-mono">
+                            </div>
+                        </div>
+
+                        <div>
+                            <label class="block text-slate-400 font-semibold mb-1">Medida Impresión (cm)</label>
+                            <input type="number" id="aruco-cfg-medida" step="0.5" min="1.5" max="40" value="10.0" class="w-full px-3 py-1.5 rounded-xl bg-slate-950 border border-slate-700 text-white font-mono focus:outline-none focus:border-emerald-500">
+                        </div>
+
+                        <div>
+                            <label class="block text-slate-400 font-semibold mb-1">Tamaño Zona (Escala: <span id="aruco-lbl-escala" class="text-emerald-400 font-mono">4.8x</span>)</label>
+                            <input type="range" id="aruco-cfg-escala" min="1.2" max="10.0" step="0.2" value="4.8" oninput="document.getElementById('aruco-lbl-escala').textContent=this.value+'x'" class="w-full accent-emerald-500">
+                        </div>
+
+                        <div>
+                            <label class="block text-slate-400 font-semibold mb-1">Ancho Zona (<span id="aruco-lbl-ancho" class="text-cyan-400 font-mono">1.15</span>)</label>
+                            <input type="range" id="aruco-cfg-ancho" min="0.5" max="3.0" step="0.05" value="1.15" oninput="document.getElementById('aruco-lbl-ancho').textContent=this.value" class="w-full accent-cyan-500">
+                        </div>
+
+                        <div>
+                            <label class="block text-slate-400 font-semibold mb-1">Alto Zona (<span id="aruco-lbl-alto" class="text-cyan-400 font-mono">1.10</span>)</label>
+                            <input type="range" id="aruco-cfg-alto" min="0.5" max="3.0" step="0.05" value="1.10" oninput="document.getElementById('aruco-lbl-alto').textContent=this.value" class="w-full accent-cyan-500">
+                        </div>
+
+                        <div class="sm:col-span-2 flex items-center gap-2 pt-1">
+                            <input type="checkbox" id="aruco-cfg-critica" class="rounded bg-slate-950 border-slate-700 text-rose-500">
+                            <label for="aruco-cfg-critica" class="text-slate-300 font-medium">Zona Crítica (disparar alerta automática por intrusión)</label>
+                        </div>
+
+                        <div class="flex justify-end pt-1">
+                            <button type="submit" class="w-full sm:w-auto px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold transition shadow-md">
+                                Guardar Marcador
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </form>
 
             <div class="pt-3 flex items-center justify-between border-t border-slate-800 flex-wrap gap-2">
                 <a href="/api/aruco/generar_hoja_impresion" target="_blank" class="px-4 py-2 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-600 hover:to-teal-700 text-slate-950 text-xs font-bold transition flex items-center gap-1.5 shadow-lg">
                     <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"></path></svg>
-                    <span>Abrir Hoja Imprimible Completa (Mesas e Instrumental)</span>
+                    <span>Abrir Hoja Imprimible (Con Medidas y Colores Guardados)</span>
                 </a>
                 <button onclick="cerrarModalMarcadoresAruco()" class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold transition">
                     Cerrar
@@ -1632,11 +1788,29 @@
                 </div>
 
                 <div>
-                    <label class="block text-slate-400 font-medium mb-1">Usuario Responsable (Opcional)</label>
+                    <div class="flex items-center justify-between mb-1">
+                        <label class="block text-slate-400 font-medium">Maestro / Usuario Responsable</label>
+                        <span id="badge-docente-detectado" class="hidden text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 items-center gap-1 font-semibold">
+                            <span>👁️</span> <span id="label-docente-detectado-nombre">Detectado por cámara</span>
+                        </span>
+                    </div>
                     <select id="mov-form-usuario" class="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-white focus:outline-none focus:border-amber-500">
                         <option value="">Laboratorista / Sistema General</option>
                         <!-- Opciones de usuarios registrados -->
                     </select>
+
+                    <!-- Caja de Sugerencia Automática por Visión -->
+                    <div id="box-sugerencia-docente" class="hidden mt-2 p-2.5 rounded-xl bg-emerald-950/40 border border-emerald-500/40 flex items-center justify-between gap-2">
+                        <div class="flex items-center gap-2">
+                            <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+                            <p class="text-[11px] text-emerald-200">
+                                Docente detectado en laboratorio: <strong id="docente-sugerido-nombre" class="text-white">...</strong>
+                            </p>
+                        </div>
+                        <button type="button" onclick="autoAsignarDocenteDetectado()" class="shrink-0 px-2.5 py-1 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-[10px] transition">
+                            Asignar Responsable
+                        </button>
+                    </div>
                 </div>
 
                 <div>

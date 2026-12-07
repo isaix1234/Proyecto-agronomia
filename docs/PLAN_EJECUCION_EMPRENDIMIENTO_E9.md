@@ -1,6 +1,6 @@
 # RUTA DE EJECUCIÓN SEMESTRAL: DEL PAPEL AL LANZAMIENTO
 ## Emprendimiento Tecnológico en Agronomía — Equipo E9 (Tizimín, Yucatán)
-**Proyecto:** *AgroVision E9 / BioTrack Tizimín* — Sistema Inteligente de Bioseguridad, Monitoreo Biométrico y Control de Insumos Críticos  
+**Proyecto:** *AgroVision / BioTrack Tizimín* — Sistema Inteligente de Bioseguridad, Monitoreo Biométrico y Control de Insumos Críticos  
 **Integrantes:** Russell, Andrés, Keeyli, Nefy  
 **Fecha:** Octubre 2026 | Semestre Lectivo  
 
@@ -44,7 +44,7 @@ Para garantizar una ejecución disciplinada y sin duplicidad de funciones, el eq
 ```text
 ========================================================================================
                       CONVENIO PRIVADO DE ASOCIACIÓN Y PACTO DE SOCIOS
-                                 STARTUP: AGROVISION E9
+                                 STARTUP: AGROVISION
 ========================================================================================
 
 En la ciudad de Tizimín, Yucatán, a los _____ días del mes de Octubre de 2026, celebran 
@@ -77,7 +77,7 @@ se solicitará la mediación académica del asesor del proyecto.
 
 CUARTA. PROPIEDAD INTELECTUAL.
 Todo el código fuente, modelos entrenados, esquemas de bases de datos, marcas y 
-documentación técnica desarrollados pertenecerán íntegramente a la sociedad AGROVISION E9 
+documentación técnica desarrollados pertenecerán íntegramente a la sociedad AGROVISION 
 y no podrán ser explotados de forma individual sin la autorización formal del equipo.
 
 QUINTA. COMPROMISO OPERATIVO.
@@ -181,7 +181,7 @@ El equipo enfocará sus visitas en 3 nichos geográficos concretos:
 ### 3.3. Encuesta Cuantitativa de Validación Comercial (Escala 1 a 5)
 
 ```text
-FORMATO DE ENCUESTA RÁPIDA DE VALIDACIÓN - AGROVISION E9
+FORMATO DE ENCUESTA RÁPIDA DE VALIDACIÓN - AGROVISION
 Organización: ________________________  Encargado/Puesto: ______________________
 Giro: [ ] Laboratorio Académico   [ ] Veterinaria/Ganadería   [ ] Rancho/Agrícola
 

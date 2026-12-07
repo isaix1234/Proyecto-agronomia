@@ -9,6 +9,8 @@ generadores de contexto de sesión (get_db) y la función de prueba de conexión
 
 import os
 import sys
+import socket
+from datetime import datetime
 from pathlib import Path
 from contextlib import contextmanager
 from typing import Generator
@@ -58,30 +60,125 @@ DB_HOST = os.getenv("DB_HOST", "localhost")
 DB_PORT = os.getenv("DB_PORT", "5432")
 DB_NAME = os.getenv("DB_NAME", "laboratorio_agronomia")
 
+# =============================================================================
+# 1. Configuración de Parámetros de Conexión y Modo Híbrido
+# =============================================================================
+MODO_HIBRIDO = os.getenv("MODO_HIBRIDO", "true").lower() in ("true", "1", "yes")
+
+DB_USER = os.getenv("DB_USER", "postgres")
+DB_PASSWORD = os.getenv("DB_PASSWORD", "56t78.89H")
+DB_HOST = os.getenv("DB_HOST", "localhost")
+DB_PORT = os.getenv("DB_PORT", "5432")
+DB_NAME = os.getenv("DB_NAME", "laboratorio_agronomia")
+
 # Soporte para URL directa o construcción estandarizada
-_raw_url = os.getenv(
-    "DATABASE_URL",
+_nube_url_raw = os.getenv(
+    "DATABASE_URL_NUBE",
     f"postgresql+psycopg2://{quote_plus(DB_USER)}:{quote_plus(DB_PASSWORD)}@{DB_HOST}:{DB_PORT}/{DB_NAME}"
 )
-
-# Garantizar dialecto postgresql+psycopg2
-if _raw_url.startswith("postgres://"):
-    DATABASE_URL = _raw_url.replace("postgres://", "postgresql+psycopg2://", 1)
-elif _raw_url.startswith("postgresql://") and not _raw_url.startswith("postgresql+psycopg2://"):
-    DATABASE_URL = _raw_url.replace("postgresql://", "postgresql+psycopg2://", 1)
+if _nube_url_raw.startswith("postgres://"):
+    DATABASE_URL_NUBE = _nube_url_raw.replace("postgres://", "postgresql+psycopg2://", 1)
+elif _nube_url_raw.startswith("postgresql://") and not _nube_url_raw.startswith("postgresql+psycopg2://"):
+    DATABASE_URL_NUBE = _nube_url_raw.replace("postgresql://", "postgresql+psycopg2://", 1)
 else:
-    DATABASE_URL = _raw_url
+    DATABASE_URL_NUBE = _nube_url_raw
+
+DATABASE_URL_LOCAL = os.getenv("DATABASE_URL_LOCAL", "sqlite:///backend/laboratorio_agronomia.db")
+
+# Estado de conectividad híbrida global
+ESTADO_HIBRIDO = {
+    "activo": MODO_HIBRIDO,
+    "modo": "LOCAL",
+    "url_activa": DATABASE_URL_LOCAL,
+    "nube_disponible": False,
+    "detalle": "Inicializando...",
+    "ultimo_chequeo": datetime.now().isoformat(),
+    "ultimo_sync": None
+}
+
+def probar_puerto_tcp(host: str, port: int, timeout: float = 1.8) -> bool:
+    """Verifica si un host:puerto TCP responde rápidamente sin bloquear."""
+    try:
+        s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        s.settimeout(timeout)
+        res = s.connect_ex((host, port))
+        s.close()
+        return res == 0
+    except Exception:
+        return False
+
+# Selección inteligente de motor
+if MODO_HIBRIDO:
+    print("[*] [MODO HÍBRIDO] Verificando disponibilidad de Supabase PostgreSQL en la nube...")
+    puerto_int = int(DB_PORT) if str(DB_PORT).isdigit() else 5432
+    nube_abierta = probar_puerto_tcp(DB_HOST, puerto_int, timeout=1.8)
+
+    if nube_abierta:
+        temp_engine = None
+        try:
+            temp_engine = create_engine(DATABASE_URL_NUBE, pool_pre_ping=True, connect_args={"connect_timeout": 3})
+            with temp_engine.connect() as conn:
+                conn.execute(text("SELECT 1;"))
+            DATABASE_URL = DATABASE_URL_NUBE
+            ESTADO_HIBRIDO["modo"] = "NUBE"
+            ESTADO_HIBRIDO["nube_disponible"] = True
+            ESTADO_HIBRIDO["detalle"] = "Conexión directa establecida con Supabase PostgreSQL en la nube."
+            print("[OK] [MODO HÍBRIDO] Conectado exitosamente a Supabase en la Nube.")
+        except Exception as e:
+            DATABASE_URL = DATABASE_URL_LOCAL
+            ESTADO_HIBRIDO["modo"] = "LOCAL"
+            ESTADO_HIBRIDO["nube_disponible"] = False
+            ESTADO_HIBRIDO["detalle"] = f"Handshake falló ({e}). Operando en Edge Local SQLite."
+            print(f"[!] [MODO HÍBRIDO] Handshake con la nube falló. Conmutando a SQLite local.")
+        finally:
+            if temp_engine is not None:
+                try:
+                    temp_engine.dispose()
+                except Exception:
+                    pass
+    else:
+        DATABASE_URL = DATABASE_URL_LOCAL
+        ESTADO_HIBRIDO["modo"] = "LOCAL"
+        ESTADO_HIBRIDO["nube_disponible"] = False
+        ESTADO_HIBRIDO["detalle"] = f"Puerto {DB_PORT} filtrado en esta red celular. Operando en Edge Local SQLite."
+        print(f"[*] [MODO HÍBRIDO] Puerto {DB_PORT} cerrado o filtrado por red celular. Operando en Edge Local SQLite.")
+else:
+    _raw_url = os.getenv("DATABASE_URL", DATABASE_URL_LOCAL)
+    if _raw_url.startswith("postgres://"):
+        DATABASE_URL = _raw_url.replace("postgres://", "postgresql+psycopg2://", 1)
+    elif _raw_url.startswith("postgresql://") and not _raw_url.startswith("postgresql+psycopg2://"):
+        DATABASE_URL = _raw_url.replace("postgresql://", "postgresql+psycopg2://", 1)
+    else:
+        DATABASE_URL = _raw_url
+    ESTADO_HIBRIDO["modo"] = "LOCAL" if DATABASE_URL.startswith("sqlite") else "NUBE"
+    ESTADO_HIBRIDO["nube_disponible"] = not DATABASE_URL.startswith("sqlite")
+
+ESTADO_HIBRIDO["url_activa"] = DATABASE_URL
+
+def obtener_estado_hibrido() -> dict:
+    """Devuelve el estado en tiempo real del modo híbrido."""
+    return dict(ESTADO_HIBRIDO)
 
 # =============================================================================
 # 2. Inicialización de Engine y Sesión (SQLAlchemy 2.x)
 # =============================================================================
-engine = create_engine(
-    DATABASE_URL,
-    pool_size=10,
-    max_overflow=20,
-    pool_pre_ping=True,  # Verifica validez de conexiones recicladas
-    echo=False
-)
+if DATABASE_URL.startswith("sqlite"):
+    engine = create_engine(
+        DATABASE_URL,
+        connect_args={"check_same_thread": False},
+        echo=False
+    )
+else:
+    engine = create_engine(
+        DATABASE_URL,
+        pool_size=2,
+        max_overflow=1,
+        pool_timeout=4,
+        pool_recycle=120,
+        pool_pre_ping=True,  # Verifica validez de conexiones recicladas
+        connect_args={"connect_timeout": 3},
+        echo=False
+    )
 
 SessionLocal = sessionmaker(
     autocommit=False,

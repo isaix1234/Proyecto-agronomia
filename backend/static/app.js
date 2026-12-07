@@ -1,5 +1,5 @@
 /**
- * AgroVision E9 — Lógica Frontend Interactiva, Biometría Facial y Feedback por Voz
+ * AgroVision — Lógica Frontend Interactiva, Biometría Facial y Feedback por Voz
  * Compatible con escritorio y dispositivos móviles.
  */
 
@@ -21,6 +21,10 @@ const AppState = {
     audioDestino: 'estacion', // 'estacion' (Bocina física en puerta) | 'silencio'
     ultimoTimestampHablado: 0,
     ultimoSujetoHablado: '',
+    vmsModoPanel: 'vivo', // 'vivo' | 'hoy'
+    vmsPresentes: [],
+    vmsIdentificadosHoy: [],
+    vmsAforoInfo: null,
     
     // Configuración y estado de la Ráfaga Guiada (5 Poses)
     poseActual: 0,
@@ -46,6 +50,20 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // Polling del último reconocimiento facial en puerta cada 1.5 segundos
     setInterval(consultarUltimoAccesoBiometrico, 1500);
+
+    // Polling de presencia por ID (VMS lateral) cada 1.8s y consolidado del día cada 5s
+    cargarPanelVmsVivo();
+    cargarPanelVmsHoy();
+    setInterval(() => {
+        if (AppState.tabActual === 'monitoreo') {
+            cargarPanelVmsVivo();
+        }
+    }, 1800);
+    setInterval(() => {
+        if (AppState.tabActual === 'monitoreo') {
+            cargarPanelVmsHoy();
+        }
+    }, 5000);
 
     // Polling continuo de alertas críticas perimetrales cada 2.5 segundos
     cargarAlertasRecientes();
@@ -149,6 +167,8 @@ function cambiarTab(tabName) {
     if (tabName === 'monitoreo') {
         cargarGridMonitoreo();
         cargarAlertasRecientes();
+        cargarPanelVmsVivo();
+        cargarPanelVmsHoy();
     }
     else if (tabName === 'inventario') {
         cargarInsumos();
@@ -158,7 +178,10 @@ function cambiarTab(tabName) {
         cargarAuditoriaResumen();
         cambiarSubTabAuditoria(AppState.auditoriaSubTab || 'accesos');
     }
-    else if (tabName === 'camaras') cargarTablaCamaras();
+    else if (tabName === 'camaras') {
+        cargarTablaCamaras();
+        cargarInfoRedCamaras();
+    }
     else if (tabName === 'usuarios') {
         cargarUsuarios();
         cargarRolesSelect();
@@ -213,6 +236,10 @@ function renderizarGridCamaras(camaras) {
     const contador = document.getElementById('contador-cuadricula');
     if (!grid) return;
 
+    grid.className = camaras.length > 1
+        ? 'grid grid-cols-1 xl:grid-cols-2 gap-5'
+        : 'grid grid-cols-1 gap-5';
+
     if (contador) contador.textContent = `${camaras.length} fuente(s)`;
 
     if (camaras.length === 0) {
@@ -234,7 +261,8 @@ function renderizarGridCamaras(camaras) {
     }
 
     grid.innerHTML = camaras.map(cam => {
-        const streamUrl = `/api/camaras/stream/${cam.id}`;
+        const baseStreamUrl = `/api/camaras/stream/${cam.id}`;
+        const streamUrl = `${baseStreamUrl}?t=${Date.now()}`;
         const esAcceso = (cam.funcion === "ACCESO_PUERTA");
 
         const funcionBadge = esAcceso
@@ -278,7 +306,7 @@ function renderizarGridCamaras(camaras) {
                             src="${streamUrl}" 
                             alt="${cam.nombre}" 
                             class="w-full h-full object-contain transition-opacity duration-300"
-                            onerror="this.style.opacity='0.4'; setTimeout(() => { this.src = '${streamUrl}?t=' + Date.now(); this.style.opacity='1'; }, 2000);"
+                            onerror="this.style.opacity='0.4'; setTimeout(() => { this.src = '${baseStreamUrl}?t=' + Date.now(); this.style.opacity='1'; }, 2000);"
                         />
                     ` : `
                         <div class="text-center p-6 text-slate-500">
@@ -420,22 +448,45 @@ async function consultarUltimoAccesoBiometrico() {
     }
 }
 
+function escapeHtml(str) {
+    return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+}
+
+function formatearDuracionSeg(seg) {
+    const s = Math.max(0, parseInt(seg || 0, 10));
+    const m = Math.floor(s / 60);
+    const r = s % 60;
+    return `${String(m).padStart(2, '0')}:${String(r).padStart(2, '0')}`;
+}
+
 function actualizarCardAcceso(rec) {
     const nameEl = document.getElementById('access-user-name');
     const badgeEl = document.getElementById('access-badge-status');
     const detailsEl = document.getElementById('access-user-details');
-    const avatarEl = document.getElementById('access-avatar-icon');
+    const avatarBoxEl = document.getElementById('access-avatar-box');
     const cardEl = document.getElementById('live-access-card');
 
     if (!nameEl || !badgeEl || !detailsEl) return;
+
+    const idTxt = rec.track_id != null ? `ID #${rec.track_id} • ` : '';
+    const matTxt = rec.matricula ? `Mat: ${rec.matricula} • ` : '';
 
     if (rec.estado === 'AUTORIZADO') {
         nameEl.textContent = rec.nombre;
         nameEl.className = "text-base md:text-lg font-bold text-emerald-400 tracking-tight";
         badgeEl.textContent = `✓ ACCESO AUTORIZADO (${rec.confianza}%)`;
         badgeEl.className = "px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/40";
-        detailsEl.textContent = `Rol: ${rec.rol} • Cámara: ${rec.camara_nombre} • Hora: ${rec.timestamp}`;
-        if (avatarEl) avatarEl.textContent = "✅";
+        detailsEl.textContent = `${idTxt}${matTxt}Rol: ${rec.rol} • Cámara: ${rec.camara_nombre} • Hora: ${rec.timestamp}`;
+        if (avatarBoxEl) {
+            const fotoUrl = rec.foto_referencia_url || rec.captura_url;
+            avatarBoxEl.innerHTML = fotoUrl
+                ? `<img src="${escapeHtml(fotoUrl)}" alt="${escapeHtml(rec.nombre)}" class="w-12 h-12 rounded-xl object-cover">`
+                : `<span id="access-avatar-icon">✅</span>`;
+        }
         if (cardEl) {
             cardEl.className = "glass-card rounded-2xl p-4 md:p-5 border border-emerald-500/40 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 transition-all duration-300 bg-gradient-to-r from-emerald-950/40 via-slate-900/80 to-emerald-950/40 shadow-2xl shadow-emerald-500/10";
         }
@@ -444,12 +495,202 @@ function actualizarCardAcceso(rec) {
         nameEl.className = "text-base md:text-lg font-bold text-rose-400 tracking-tight";
         badgeEl.textContent = `⚠ ACCESO DENEGADO / INTRUSO`;
         badgeEl.className = "px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-rose-500/20 text-rose-300 border border-rose-500/40 animate-pulse";
-        detailsEl.textContent = `Cámara: ${rec.camara_nombre} • Hora: ${rec.timestamp} • No registrado en base de datos`;
-        if (avatarEl) avatarEl.textContent = "⛔";
+        detailsEl.textContent = `${idTxt}Cámara: ${rec.camara_nombre} • Hora: ${rec.timestamp} • No registrado en base de datos`;
+        if (avatarBoxEl) {
+            avatarBoxEl.innerHTML = rec.captura_url
+                ? `<img src="${escapeHtml(rec.captura_url)}" alt="Desconocido" class="w-12 h-12 rounded-xl object-cover">`
+                : `<span id="access-avatar-icon">⛔</span>`;
+        }
         if (cardEl) {
             cardEl.className = "glass-card rounded-2xl p-4 md:p-5 border border-rose-500/40 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 transition-all duration-300 bg-gradient-to-r from-rose-950/40 via-slate-900/80 to-rose-950/40 shadow-2xl shadow-rose-500/10";
         }
     }
+}
+
+// =============================================================================
+// PANEL LATERAL VMS: IDENTIFICACIÓN POR ID (REGISTRO VS CAPTURA EN VIVO)
+// =============================================================================
+function cambiarModoPanelVms(modo) {
+    AppState.vmsModoPanel = modo;
+    const btnVivo = document.getElementById('vms-tab-vivo');
+    const btnHoy = document.getElementById('vms-tab-hoy');
+    if (btnVivo && btnHoy) {
+        if (modo === 'vivo') {
+            btnVivo.className = "py-1.5 px-2 rounded-lg font-bold bg-emerald-500 text-slate-950 transition shadow-sm";
+            btnHoy.className = "py-1.5 px-2 rounded-lg font-semibold text-slate-400 hover:text-white transition";
+        } else {
+            btnVivo.className = "py-1.5 px-2 rounded-lg font-semibold text-slate-400 hover:text-white transition";
+            btnHoy.className = "py-1.5 px-2 rounded-lg font-bold bg-cyan-500 text-slate-950 transition shadow-sm";
+        }
+    }
+    if (modo === 'hoy') cargarPanelVmsHoy();
+    else renderizarPanelVms();
+}
+
+async function cargarPanelVmsVivo() {
+    try {
+        const res = await fetch('/api/aforo/actual');
+        const json = await res.json();
+        if (!json.success || !json.data) return;
+
+        const d = json.data;
+        AppState.vmsAforoInfo = d;
+        const lista = d.personas_monitoreo || d.personas_presentes || [];
+        AppState.vmsPresentes = lista;
+
+        const badgeAforo = document.getElementById('vms-badge-aforo');
+        const countVivo = document.getElementById('vms-count-vivo');
+        if (badgeAforo) {
+            badgeAforo.textContent = `${d.aforo_actual || 0} / ${d.aforo_maximo || 25}`;
+            badgeAforo.className = d.alerta_critica
+                ? "px-2 py-1 rounded-lg text-[11px] font-mono font-bold bg-rose-500/20 text-rose-300 border border-rose-500/40"
+                : "px-2 py-1 rounded-lg text-[11px] font-mono font-bold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30";
+        }
+        if (countVivo) countVivo.textContent = lista.length;
+
+        if (AppState.vmsModoPanel === 'vivo') renderizarPanelVms();
+    } catch (e) {
+        // Silenciar errores menores de polling
+    }
+}
+
+async function cargarPanelVmsHoy() {
+    try {
+        const res = await fetch('/api/auditoria/identificados_hoy');
+        const json = await res.json();
+        if (!json.success) return;
+
+        AppState.vmsIdentificadosHoy = json.data || [];
+        const countHoy = document.getElementById('vms-count-hoy');
+        if (countHoy) countHoy.textContent = AppState.vmsIdentificadosHoy.length;
+
+        if (AppState.vmsModoPanel === 'hoy') renderizarPanelVms();
+    } catch (e) {
+        // Silenciar errores menores de polling
+    }
+}
+
+function _crearTarjetaVmsSujeto(item, esModoVivo) {
+    const conocido = esModoVivo ? !!item.es_conocido : true;
+    const trackTxt = item.track_id != null ? `ID #${item.track_id}` : (item.matricula || 'REG');
+    const nombre = escapeHtml(esModoVivo ? (item.nombre || 'Persona No Identificada') : (item.nombre_usuario || 'Usuario'));
+    const rol = escapeHtml(esModoVivo ? (item.rol || 'Visitante') : (item.rol_usuario || 'Usuario'));
+    const matricula = escapeHtml(item.matricula || '--');
+    const correo = escapeHtml((esModoVivo ? item.correo : item.correo_usuario) || 'Sin correo registrado');
+    const camara = escapeHtml(item.camara_nombre || `Cámara ${item.camara_id || 1}`);
+    const conf = item.confianza ?? item.nivel_confianza ?? 0;
+
+    const fotoReg = item.foto_referencia_url;
+    const fotoCam = item.captura_url;
+
+    const borderCls = conocido
+        ? 'border-emerald-500/35 hover:border-emerald-400/60 bg-slate-900/80'
+        : 'border-amber-500/35 hover:border-amber-400/60 bg-slate-900/75';
+    const badgeIdCls = conocido
+        ? 'bg-emerald-500 text-slate-950'
+        : 'bg-amber-400 text-slate-950';
+    const statusBadge = conocido
+        ? `<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">Match ${conf}%</span>`
+        : `<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/30">No Registrado</span>`;
+
+    const tiempoInfo = esModoVivo
+        ? `⏱ ${formatearDuracionSeg(item.tiempo_segundos)} • ${escapeHtml(item.hora_deteccion || '--')}`
+        : (item.en_laboratorio
+            ? `🟢 En sala • Última: ${escapeHtml((item.ultima_deteccion || '').slice(11, 19) || '--')}`
+            : `1.ª entrada: ${escapeHtml((item.primera_entrada || '').slice(11, 19) || '--')}`);
+
+    const imgRegHtml = fotoReg
+        ? `<img src="${escapeHtml(fotoReg)}" alt="Registro" class="w-full h-24 object-cover rounded-lg border border-slate-700 bg-slate-950">`
+        : `<div class="w-full h-24 rounded-lg border border-dashed border-slate-700 bg-slate-950 flex flex-col items-center justify-center text-slate-500 text-[10px]">
+                <span class="text-base mb-0.5">${conocido ? '👤' : '❓'}</span>
+                <span>Sin foto BD</span>
+           </div>`;
+
+    const imgCamHtml = fotoCam
+        ? `<img src="${escapeHtml(fotoCam)}" alt="En cámara" class="w-full h-24 object-cover rounded-lg border ${conocido ? 'border-emerald-500/40' : 'border-amber-500/40'} bg-slate-950">`
+        : `<div class="w-full h-24 rounded-lg border border-dashed border-slate-700 bg-slate-950 flex flex-col items-center justify-center text-slate-500 text-[10px]">
+                <span class="text-base mb-0.5">📷</span>
+                <span>Capturando...</span>
+           </div>`;
+
+    return `
+        <div class="rounded-xl border ${borderCls} p-2.5 transition shadow-lg space-y-2">
+            <div class="flex items-center justify-between gap-2">
+                <div class="flex items-center gap-1.5 min-w-0">
+                    <span class="px-2 py-0.5 rounded-md font-mono font-extrabold text-[11px] ${badgeIdCls} shrink-0">${escapeHtml(trackTxt)}</span>
+                    ${statusBadge}
+                </div>
+                <span class="text-[10px] font-mono text-slate-400 shrink-0">${tiempoInfo}</span>
+            </div>
+
+            <div class="grid grid-cols-2 gap-2">
+                <div class="relative">
+                    ${imgRegHtml}
+                    <span class="absolute bottom-1 left-1 px-1.5 py-0.5 rounded bg-slate-950/85 text-[9px] font-semibold text-slate-300 border border-slate-700">Registro BD</span>
+                </div>
+                <div class="relative">
+                    ${imgCamHtml}
+                    <span class="absolute bottom-1 left-1 px-1.5 py-0.5 rounded bg-slate-950/85 text-[9px] font-semibold ${conocido ? 'text-emerald-300 border-emerald-500/40' : 'text-amber-300 border-amber-500/40'} border">En Cámara</span>
+                </div>
+            </div>
+
+            <div class="pt-0.5 space-y-0.5 text-[11px]">
+                <div class="font-bold text-white truncate">${nombre}</div>
+                <div class="flex items-center justify-between gap-2 text-[10px]">
+                    <span class="font-mono text-cyan-300">Mat: ${matricula}</span>
+                    <span class="text-emerald-300 font-semibold truncate">${rol}</span>
+                </div>
+                <div class="flex items-center justify-between gap-2 text-[10px] text-slate-400">
+                    <span class="truncate">${correo}</span>
+                    <span class="shrink-0 text-slate-500">${camara}</span>
+                </div>
+            </div>
+        </div>
+    `;
+}
+
+function renderizarPanelVms() {
+    const cont = document.getElementById('vms-lista-sujetos');
+    if (!cont) return;
+
+    // Evitar reemplazar si el usuario está escribiendo en búsqueda sin cambios en filtro
+    const q = (document.getElementById('vms-busqueda')?.value || '').trim().toLowerCase();
+    const filtroEstado = document.getElementById('vms-filtro-estado')?.value || 'todos';
+    const esVivo = AppState.vmsModoPanel === 'vivo';
+    const fuente = esVivo ? (AppState.vmsPresentes || []) : (AppState.vmsIdentificadosHoy || []);
+
+    const filtrados = fuente.filter(item => {
+        const conocido = esVivo ? !!item.es_conocido : true;
+        if (filtroEstado === 'conocidos' && !conocido) return false;
+        if (filtroEstado === 'desconocidos' && conocido) return false;
+
+        if (!q) return true;
+        const txt = [
+            `id #${item.track_id ?? ''}`,
+            `#${item.track_id ?? ''}`,
+            item.nombre,
+            item.nombre_usuario,
+            item.matricula,
+            item.rol,
+            item.rol_usuario,
+            item.correo,
+            item.correo_usuario,
+            item.camara_nombre,
+        ].filter(Boolean).join(' ').toLowerCase();
+        return txt.includes(q);
+    });
+
+    if (filtrados.length === 0) {
+        cont.innerHTML = `
+            <div class="py-10 text-center text-slate-500 text-xs space-y-1">
+                <p class="font-semibold text-slate-400">${esVivo ? 'Sin sujetos activos en cámara' : 'Sin personas identificadas hoy'}</p>
+                <p class="text-[11px]">${q ? 'Prueba limpiando la búsqueda.' : 'Cuando la cámara detecte personas aparecerán aquí con su ID y comparativa.'}</p>
+            </div>
+        `;
+        return;
+    }
+
+    cont.innerHTML = filtrados.map(item => _crearTarjetaVmsSujeto(item, esVivo)).join('');
 }
 
 // EMISIÓN DE VOZ EN ALTAVOZ DE LA ESTACIÓN / PUERTA
@@ -596,6 +837,11 @@ async function cargarTablaCamaras() {
                         <button onclick="controlarPTZ(${cam.id}, 'left')" class="p-1 px-2 rounded-lg bg-slate-800 hover:bg-emerald-600 hover:text-slate-950 text-slate-200 text-xs font-bold transition" title="PTZ Izquierda">◀</button>
                         <button onclick="controlarPTZ(${cam.id}, 'reset')" class="p-1 px-2 rounded-lg bg-slate-800 hover:bg-teal-600 hover:text-slate-950 text-slate-200 text-xs font-bold transition" title="PTZ Centrar">●</button>
                         <button onclick="controlarPTZ(${cam.id}, 'right')" class="p-1 px-2 rounded-lg bg-slate-800 hover:bg-emerald-600 hover:text-slate-950 text-slate-200 text-xs font-bold transition" title="PTZ Derecha">▶</button>
+                        <button onclick="abrirModalEditarCamara(${cam.id})" class="p-1.5 rounded-lg bg-cyan-500/20 hover:bg-cyan-500/30 text-cyan-300 transition" title="Editar IP, usuario y contraseña de cámara">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"></path>
+                            </svg>
+                        </button>
                         <button onclick="cambiarTab('monitoreo')" class="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 transition" title="Ver en vivo">
                             <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path>
@@ -617,6 +863,51 @@ async function cargarTablaCamaras() {
 }
 
 function abrirModalCamara() {
+    document.getElementById('form-camara')?.reset();
+    const editEl = document.getElementById('cam-edit-id');
+    const titleEl = document.getElementById('modal-camara-titulo');
+    const passEl = document.getElementById('cam-password');
+    const passReq = document.getElementById('cam-pass-req');
+    const passHint = document.getElementById('cam-pass-hint');
+    if (editEl) editEl.value = '';
+    if (titleEl) titleEl.textContent = 'Configurar Cámara Tapo / RTSP';
+    if (passEl) {
+        passEl.required = true;
+        passEl.value = '';
+        passEl.placeholder = 'Contraseña de la cámara';
+    }
+    if (passReq) passReq.classList.remove('hidden');
+    if (passHint) passHint.classList.add('hidden');
+    const modal = document.getElementById('modal-camara');
+    if (modal) modal.classList.remove('hidden');
+}
+
+function abrirModalEditarCamara(camId) {
+    const cam = (AppState.camaras || []).find(c => c.id === camId);
+    if (!cam) return;
+
+    document.getElementById('cam-edit-id').value = String(cam.id);
+    document.getElementById('cam-nombre').value = cam.nombre || '';
+    document.getElementById('cam-funcion').value = cam.funcion || 'ACCESO_PUERTA';
+    document.getElementById('cam-ip').value = cam.ip_camara || '';
+    document.getElementById('cam-puerto').value = cam.puerto || 554;
+    document.getElementById('cam-usuario').value = cam.usuario_rtsp || 'laboratorio';
+    document.getElementById('cam-stream').value = cam.tipo_stream || 'stream2';
+    document.getElementById('cam-zona').value = cam.ubicacion_zona || 'Verde_Teoria';
+
+    const titleEl = document.getElementById('modal-camara-titulo');
+    const passEl = document.getElementById('cam-password');
+    const passReq = document.getElementById('cam-pass-req');
+    const passHint = document.getElementById('cam-pass-hint');
+    if (titleEl) titleEl.textContent = `Editar Cámara #${cam.id}`;
+    if (passEl) {
+        passEl.required = false;
+        passEl.value = '';
+        passEl.placeholder = 'Dejar vacío para mantener la actual';
+    }
+    if (passReq) passReq.classList.add('hidden');
+    if (passHint) passHint.classList.remove('hidden');
+
     const modal = document.getElementById('modal-camara');
     if (modal) modal.classList.remove('hidden');
 }
@@ -628,31 +919,36 @@ function cerrarModalCamara() {
 
 async function enviarFormularioCamara(e) {
     e.preventDefault();
+    const editId = document.getElementById('cam-edit-id')?.value?.trim();
+    const passVal = document.getElementById('cam-password').value.trim();
+
     const payload = {
         nombre: document.getElementById('cam-nombre').value.trim(),
         funcion: document.getElementById('cam-funcion').value,
         ip_camara: document.getElementById('cam-ip').value.trim(),
         puerto: parseInt(document.getElementById('cam-puerto').value) || 554,
         usuario_rtsp: document.getElementById('cam-usuario').value.trim(),
-        password_rtsp: document.getElementById('cam-password').value.trim(),
         tipo_stream: document.getElementById('cam-stream').value,
         ubicacion_zona: document.getElementById('cam-zona').value,
         activa: true
     };
+    if (passVal) payload.password_rtsp = passVal;
 
     try {
-        const res = await fetch('/api/camaras', {
-            method: 'POST',
+        const url = editId ? `/api/camaras/${editId}` : '/api/camaras';
+        const method = editId ? 'PUT' : 'POST';
+        const res = await fetch(url, {
+            method,
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(payload)
         });
         const json = await res.json();
-        if (!json.success) throw new Error(json.error || 'Error registrando cámara');
+        if (!json.success) throw new Error(json.error || 'Error guardando cámara');
 
-        mostrarToast("Cámara registrada con éxito", "success");
+        mostrarToast(editId ? "Cámara actualizada y flujo reiniciado" : "Cámara registrada con éxito", "success");
         cerrarModalCamara();
         document.getElementById('form-camara').reset();
-        
+
         cargarTablaCamaras();
         cargarGridMonitoreo();
     } catch (err) {
@@ -671,6 +967,61 @@ async function toggleCamara(camId) {
         }
     } catch (e) {
         mostrarToast("Error cambiando estado de la cámara", "error");
+    }
+}
+
+async function cargarInfoRedCamaras() {
+    const lbl = document.getElementById('label-subred-activa');
+    if (!lbl) return;
+    try {
+        const res = await fetch('/api/camaras/red_info');
+        const json = await res.json();
+        if (json.success && json.subredes && json.subredes.length > 0) {
+            const sub = json.subredes.map(s => s.subnet).join(', ');
+            lbl.textContent = `${sub} (Host IP: ${json.ips_locales.join(', ')})`;
+        } else {
+            lbl.textContent = '127.0.0.1 (Localhost)';
+        }
+    } catch (e) {
+        lbl.textContent = 'Subred local activa';
+    }
+}
+
+async function escanearYAutoSincronizarRed() {
+    const spin = document.getElementById('icon-scan-spin');
+    const radar = document.getElementById('icon-scan-radar');
+    const statusMsg = document.getElementById('status-camaras-scan-msg');
+
+    if (spin) spin.classList.remove('hidden');
+    if (radar) radar.classList.add('hidden');
+    if (statusMsg) statusMsg.innerHTML = '<span class="text-cyan-400 animate-pulse font-semibold">Escaneando red local (WS-Discovery + sweep TCP 554/2020)...</span>';
+
+    try {
+        const res = await fetch('/api/camaras/auto_sincronizar', { method: 'POST' });
+        const json = await res.json();
+
+        if (json.success) {
+            if (json.actualizaciones && json.actualizaciones.length > 0) {
+                const nombres = json.actualizaciones.map(a => `<strong>${a.nombre}</strong>: ${a.ip_anterior} ➔ ${a.ip_nueva}`).join('<br>');
+                mostrarToast(`¡Cámaras sincronizadas a la nueva IP!<br>${nombres}`, "success");
+                if (statusMsg) statusMsg.innerHTML = `<span class="text-emerald-400 font-semibold">✓ ${json.actualizaciones.length} cámara(s) re-conectadas exitosamente.</span>`;
+            } else {
+                mostrarToast(json.message || "Cámaras verificadas correctamente.", "info");
+                if (statusMsg) statusMsg.innerHTML = `<span class="text-slate-300">✓ ${json.message}</span>`;
+            }
+            await cargarTablaCamaras();
+            cargarGridMonitoreo();
+            cargarInfoRedCamaras();
+        } else {
+            mostrarToast(json.message || "No se detectaron nuevas cámaras en el segmento.", "warning");
+            if (statusMsg) statusMsg.innerHTML = `<span class="text-amber-400">⚠️ ${json.message}</span>`;
+        }
+    } catch (err) {
+        mostrarToast(`Error al escanear red: ${err.message}`, "error");
+        if (statusMsg) statusMsg.innerHTML = `<span class="text-rose-400">Error durante el escaneo de red.</span>`;
+    } finally {
+        if (spin) spin.classList.add('hidden');
+        if (radar) radar.classList.remove('hidden');
     }
 }
 
@@ -1917,11 +2268,164 @@ function cerrarModalEvidencia() {
 function abrirModalMarcadoresAruco() {
     const modal = document.getElementById('modal-marcadores-aruco');
     if (modal) modal.classList.remove('hidden');
+    cargarConfigsArucoWeb();
+    const colorInput = document.getElementById('aruco-cfg-color');
+    if (colorInput && !colorInput.dataset.bound) {
+        colorInput.dataset.bound = '1';
+        colorInput.addEventListener('input', () => {
+            const hexEl = document.getElementById('aruco-cfg-color-hex');
+            if (hexEl) hexEl.value = colorInput.value;
+        });
+    }
 }
 
 function cerrarModalMarcadoresAruco() {
     const modal = document.getElementById('modal-marcadores-aruco');
     if (modal) modal.classList.add('hidden');
+}
+
+function actualizarPreviewArucoId() {
+    const raw = parseInt(document.getElementById('aruco-cfg-id')?.value || '1', 10);
+    const id = Math.max(0, Math.min(49, isNaN(raw) ? 1 : raw));
+    const url = `/api/aruco/marker/${id}.png`;
+    const img = document.getElementById('aruco-cfg-preview-img');
+    const link = document.getElementById('aruco-cfg-preview-link');
+    if (img) img.src = url;
+    if (link) link.href = url;
+}
+
+function onCambioZonaPresetAruco() {
+    const zona = document.getElementById('aruco-cfg-zona')?.value;
+    const presets = {
+        Verde_Teoria: { color: '#10b981', critica: false },
+        Amarilla_Suelos: { color: '#f59e0b', critica: false },
+        Roja_Microbiologia: { color: '#ef4444', critica: true },
+        Instrumental_Sensible: { color: '#06b6d4', critica: false },
+        Personalizada: { color: '#8b5cf6', critica: false }
+    };
+    const p = presets[zona];
+    if (!p) return;
+    const colEl = document.getElementById('aruco-cfg-color');
+    const hexEl = document.getElementById('aruco-cfg-color-hex');
+    const critEl = document.getElementById('aruco-cfg-critica');
+    if (colEl) colEl.value = p.color;
+    if (hexEl) hexEl.value = p.color;
+    if (critEl) critEl.checked = p.critica;
+}
+
+function resetFormularioArucoConfig() {
+    document.getElementById('aruco-cfg-form-titulo').textContent = 'Personalizar Marcador ArUco';
+    document.getElementById('aruco-cfg-id').value = 1;
+    document.getElementById('aruco-cfg-etiqueta').value = '';
+    document.getElementById('aruco-cfg-zona').value = 'Verde_Teoria';
+    document.getElementById('aruco-cfg-medida').value = '10.0';
+    document.getElementById('aruco-cfg-escala').value = '4.8';
+    document.getElementById('aruco-cfg-ancho').value = '1.15';
+    document.getElementById('aruco-cfg-alto').value = '1.10';
+    document.getElementById('aruco-lbl-escala').textContent = '4.8x';
+    document.getElementById('aruco-lbl-ancho').textContent = '1.15';
+    document.getElementById('aruco-lbl-alto').textContent = '1.10';
+    onCambioZonaPresetAruco();
+    actualizarPreviewArucoId();
+}
+
+function editarConfigArucoWeb(markerId) {
+    const cfg = (AppState.arucoConfigs || []).find(c => c.marker_id === markerId);
+    if (!cfg) return;
+    document.getElementById('aruco-cfg-form-titulo').textContent = `Editando ArUco ID #${markerId}`;
+    document.getElementById('aruco-cfg-id').value = cfg.marker_id;
+    document.getElementById('aruco-cfg-etiqueta').value = cfg.etiqueta || '';
+    document.getElementById('aruco-cfg-zona').value = cfg.zona_codigo || 'Verde_Teoria';
+    document.getElementById('aruco-cfg-color').value = cfg.color_hex || '#10b981';
+    document.getElementById('aruco-cfg-color-hex').value = cfg.color_hex || '#10b981';
+    document.getElementById('aruco-cfg-medida').value = cfg.medida_cm ?? 10.0;
+    document.getElementById('aruco-cfg-escala').value = cfg.escala_zona ?? 4.8;
+    document.getElementById('aruco-cfg-ancho').value = cfg.factor_ancho ?? 1.15;
+    document.getElementById('aruco-cfg-alto').value = cfg.factor_alto ?? 1.10;
+    document.getElementById('aruco-lbl-escala').textContent = `${cfg.escala_zona ?? 4.8}x`;
+    document.getElementById('aruco-lbl-ancho').textContent = `${cfg.factor_ancho ?? 1.15}`;
+    document.getElementById('aruco-lbl-alto').textContent = `${cfg.factor_alto ?? 1.10}`;
+    document.getElementById('aruco-cfg-critica').checked = !!cfg.es_critica;
+    actualizarPreviewArucoId();
+}
+
+async function cargarConfigsArucoWeb() {
+    const cont = document.getElementById('aruco-config-lista');
+    if (!cont) return;
+    try {
+        const res = await fetch('/api/aruco/config');
+        const json = await res.json();
+        if (!json.success) return;
+        AppState.arucoConfigs = json.data || [];
+        if (AppState.arucoConfigs.length === 0) {
+            cont.innerHTML = `<div class="col-span-full py-4 text-center text-xs text-slate-500">Sin marcadores configurados aún. Usa el formulario de abajo para crear uno.</div>`;
+            return;
+        }
+        cont.innerHTML = AppState.arucoConfigs.map(c => `
+            <div class="p-3 rounded-xl bg-slate-900/90 border text-center space-y-2" style="border-color: ${escapeHtml(c.color_hex)}66;">
+                <div class="flex items-center justify-between text-xs font-bold">
+                    <span class="inline-flex items-center gap-1.5" style="color: ${escapeHtml(c.color_hex)};">
+                        <span class="w-2.5 h-2.5 rounded-full" style="background-color: ${escapeHtml(c.color_hex)};"></span>
+                        ID #${c.marker_id}
+                    </span>
+                    <span class="text-[10px] font-mono text-slate-400">${c.medida_cm} cm</span>
+                </div>
+                <div class="bg-white p-1.5 rounded-lg mx-auto w-20 h-20 flex items-center justify-center">
+                    <img src="/api/aruco/marker/${c.marker_id}.png" alt="ArUco ${c.marker_id}" class="w-full h-full object-contain">
+                </div>
+                <div class="text-[11px] font-bold text-white truncate" title="${escapeHtml(c.etiqueta)}">${escapeHtml(c.etiqueta)}</div>
+                <div class="text-[10px] text-slate-400 truncate">${escapeHtml(c.zona_codigo)} • ${c.escala_zona}x</div>
+                <div class="flex items-center justify-center gap-2 pt-1">
+                    <button type="button" onclick="editarConfigArucoWeb(${c.marker_id})" class="px-2.5 py-1 rounded-lg bg-cyan-500/20 hover:bg-cyan-500/30 text-cyan-300 text-[10px] font-bold transition">Editar</button>
+                    <button type="button" onclick="eliminarConfigArucoWeb(${c.marker_id})" class="px-2 py-1 rounded-lg bg-rose-500/20 hover:bg-rose-500/30 text-rose-300 text-[10px] font-bold transition">Borrar</button>
+                </div>
+            </div>
+        `).join('');
+    } catch (e) {
+        cont.innerHTML = `<div class="col-span-full py-4 text-center text-xs text-rose-400">Error cargando configuraciones ArUco.</div>`;
+    }
+}
+
+async function guardarConfigArucoWeb(e) {
+    e.preventDefault();
+    const payload = {
+        marker_id: parseInt(document.getElementById('aruco-cfg-id').value, 10),
+        etiqueta: document.getElementById('aruco-cfg-etiqueta').value.trim(),
+        zona_codigo: document.getElementById('aruco-cfg-zona').value,
+        color_hex: document.getElementById('aruco-cfg-color-hex').value.trim() || document.getElementById('aruco-cfg-color').value,
+        medida_cm: parseFloat(document.getElementById('aruco-cfg-medida').value) || 10.0,
+        escala_zona: parseFloat(document.getElementById('aruco-cfg-escala').value) || 4.8,
+        factor_ancho: parseFloat(document.getElementById('aruco-cfg-ancho').value) || 1.15,
+        factor_alto: parseFloat(document.getElementById('aruco-cfg-alto').value) || 1.10,
+        es_critica: document.getElementById('aruco-cfg-critica').checked,
+        activo: true
+    };
+    try {
+        const res = await fetch('/api/aruco/config', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+        });
+        const json = await res.json();
+        if (!json.success) throw new Error(json.error || 'Error guardando configuración ArUco');
+        mostrarToast(json.message || 'Marcador ArUco guardado', 'success');
+        await cargarConfigsArucoWeb();
+    } catch (err) {
+        mostrarToast(err.message, 'error');
+    }
+}
+
+async function eliminarConfigArucoWeb(markerId) {
+    if (!confirm(`¿Eliminar configuración personalizada de ArUco #${markerId}?`)) return;
+    try {
+        const res = await fetch(`/api/aruco/config/${markerId}`, { method: 'DELETE' });
+        const json = await res.json();
+        if (!json.success) throw new Error(json.error || 'No se pudo eliminar');
+        mostrarToast(json.message, 'info');
+        await cargarConfigsArucoWeb();
+    } catch (err) {
+        mostrarToast(err.message, 'error');
+    }
 }
 
 
@@ -2324,7 +2828,55 @@ function abrirModalMovimientoInsumo(idInsumo = null) {
     }
 
     actualizarInfoStockMovimiento();
+    consultarDocenteDetectadoParaMovimiento();
+
     modal.classList.remove('hidden');
+}
+
+async function consultarDocenteDetectadoParaMovimiento() {
+    const badge = document.getElementById('badge-docente-detectado');
+    const box = document.getElementById('box-sugerencia-docente');
+    const nameLabel = document.getElementById('label-docente-detectado-nombre');
+    const sugLabel = document.getElementById('docente-sugerido-nombre');
+    
+    if (badge) badge.classList.add('hidden');
+    if (box) box.classList.add('hidden');
+
+    try {
+        const res = await fetch('/api/acceso/docente_activo');
+        const json = await res.json();
+        if (json.success && json.docente) {
+            AppState.docenteActivo = json.docente;
+            if (nameLabel) nameLabel.textContent = `${json.docente.nombre_completo} (${json.docente.rol || 'Docente'})`;
+            if (sugLabel) sugLabel.textContent = `${json.docente.nombre_completo} [${json.docente.rol || 'Docente'}]`;
+            if (badge) badge.classList.remove('hidden');
+            if (box) box.classList.remove('hidden');
+
+            // Si el tipo de movimiento es USO_PRACTICA y no hay usuario seleccionado, auto-asignar
+            const tipoSel = document.getElementById('mov-form-tipo')?.value;
+            if (tipoSel === 'USO_PRACTICA') {
+                const userSel = document.getElementById('mov-form-usuario');
+                if (userSel && !userSel.value) {
+                    userSel.value = String(json.docente.id);
+                }
+            }
+        }
+    } catch (e) {
+        console.warn('No se pudo consultar docente activo:', e);
+    }
+}
+
+function autoAsignarDocenteDetectado() {
+    if (!AppState.docenteActivo) return;
+    const userSel = document.getElementById('mov-form-usuario');
+    if (userSel) {
+        userSel.value = String(AppState.docenteActivo.id);
+    }
+    const motivoInput = document.getElementById('mov-form-motivo');
+    if (motivoInput && !motivoInput.value) {
+        motivoInput.value = `Práctica supervisada por ${AppState.docenteActivo.nombre_completo}`;
+    }
+    mostrarToast(`Docente asignado: ${AppState.docenteActivo.nombre_completo}`, "success");
 }
 
 function cerrarModalMovimientoInsumo() {
@@ -2544,10 +3096,12 @@ function construirQueryParamsAuditoria() {
     const desde = document.getElementById('aud-filtro-desde')?.value;
     const hasta = document.getElementById('aud-filtro-hasta')?.value;
     const tipo = document.getElementById('aud-filtro-tipo')?.value;
+    const q = document.getElementById('aud-filtro-q')?.value?.trim();
 
     const params = new URLSearchParams();
     if (desde) params.append("fecha_inicio", desde);
     if (hasta) params.append("fecha_fin", hasta);
+    if (q) params.append("q", q);
 
     if (AppState.auditoriaSubTab === 'accesos') {
         if (tipo) params.append("tipo_evento", tipo);
@@ -2571,7 +3125,7 @@ async function cargarAuditoriaAccesos() {
         if (json.success) {
             const data = json.data || [];
             if (data.length === 0) {
-                tbody.innerHTML = `<tr><td colspan="6" class="py-8 text-center text-slate-500">No hay registros de acceso en el período seleccionado.</td></tr>`;
+                tbody.innerHTML = `<tr><td colspan="7" class="py-8 text-center text-slate-500">No hay registros de acceso en el período seleccionado.</td></tr>`;
                 return;
             }
 
@@ -2583,13 +3137,32 @@ async function cargarAuditoriaAccesos() {
                     : `<span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-rose-500/20 text-rose-400 border border-rose-500/40">DENEGADO / INTRUSO</span>`;
 
                 const fechaFormateada = r.fecha_hora ? r.fecha_hora.replace('T', ' ').substring(0, 19) : '--';
+                const trackTag = r.track_id != null
+                    ? `<span class="px-1.5 py-0.5 rounded bg-slate-800 text-cyan-300 font-mono text-[10px] border border-slate-700">#${r.track_id}</span>`
+                    : `<span class="text-slate-600 text-[10px]">--</span>`;
+                const imgReg = r.foto_referencia_url
+                    ? `<img src="${escapeHtml(r.foto_referencia_url)}" class="w-8 h-8 rounded object-cover border border-slate-700" title="Registro">`
+                    : `<span class="w-8 h-8 rounded bg-slate-800/80 border border-slate-700 inline-flex items-center justify-center text-[10px] text-slate-500">Reg</span>`;
+                const imgCap = r.captura_url
+                    ? `<img src="${escapeHtml(r.captura_url)}" class="w-8 h-8 rounded object-cover border border-emerald-500/40" title="Captura cámara">`
+                    : `<span class="w-8 h-8 rounded bg-slate-800/80 border border-slate-700 inline-flex items-center justify-center text-[10px] text-slate-500">Cam</span>`;
 
                 html += `
                     <tr class="hover:bg-slate-900/50 transition font-mono-numbers">
-                        <td class="py-3 px-4 font-mono text-slate-300 text-xs">${fechaFormateada}</td>
-                        <td class="py-3 px-4 font-sans font-bold text-white text-xs">${r.nombre_usuario}</td>
-                        <td class="py-3 px-4 font-sans text-slate-400 text-xs">${r.rol_usuario}</td>
-                        <td class="py-3 px-4 font-sans text-slate-300 text-xs">${r.nombre_camara || 'Cámara Puerta'}</td>
+                        <td class="py-3 px-4 font-mono text-slate-300 text-xs whitespace-nowrap">${fechaFormateada}</td>
+                        <td class="py-3 px-4">
+                            <div class="flex items-center gap-1.5">
+                                ${trackTag}
+                                ${imgReg}
+                                ${imgCap}
+                            </div>
+                        </td>
+                        <td class="py-3 px-4 font-sans text-xs">
+                            <div class="font-bold text-white">${escapeHtml(r.nombre_usuario)}</div>
+                            <div class="font-mono text-[10px] text-cyan-400">${escapeHtml(r.matricula || '--')}</div>
+                        </td>
+                        <td class="py-3 px-4 font-sans text-slate-400 text-xs">${escapeHtml(r.rol_usuario)}</td>
+                        <td class="py-3 px-4 font-sans text-slate-300 text-xs">${escapeHtml(r.nombre_camara || 'Cámara Puerta')}</td>
                         <td class="py-3 px-4">${badge}</td>
                         <td class="py-3 px-4 font-mono font-bold ${r.nivel_confianza >= 70 ? 'text-emerald-400' : 'text-slate-400'} text-xs">
                             ${r.nivel_confianza > 0 ? `${r.nivel_confianza}%` : '--'}
@@ -2600,7 +3173,7 @@ async function cargarAuditoriaAccesos() {
             tbody.innerHTML = html;
         }
     } catch (e) {
-        tbody.innerHTML = `<tr><td colspan="6" class="py-8 text-center text-rose-400">Error cargando bitácora de accesos.</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="7" class="py-8 text-center text-rose-400">Error cargando bitácora de accesos.</td></tr>`;
     }
 }
 
@@ -2716,10 +3289,39 @@ function limpiarFiltrosAuditoria() {
     const fDesde = document.getElementById('aud-filtro-desde');
     const fHasta = document.getElementById('aud-filtro-hasta');
     const fTipo = document.getElementById('aud-filtro-tipo');
+    const fQ = document.getElementById('aud-filtro-q');
     if (fDesde) fDesde.value = '';
     if (fHasta) fHasta.value = '';
     if (fTipo) fTipo.value = '';
+    if (fQ) fQ.value = '';
     cargarAuditoriaActual();
+}
+
+function _construirParamsReporte(soloHoy) {
+    const params = new URLSearchParams();
+    if (!soloHoy) {
+        const desde = document.getElementById('aud-filtro-desde')?.value;
+        const hasta = document.getElementById('aud-filtro-hasta')?.value;
+        const tipo = document.getElementById('aud-filtro-tipo')?.value;
+        const q = document.getElementById('aud-filtro-q')?.value?.trim();
+        if (desde) params.append("fecha_inicio", desde);
+        if (hasta) params.append("fecha_fin", hasta);
+        if (tipo && AppState.auditoriaSubTab === 'accesos') params.append("tipo_evento", tipo);
+        if (q) params.append("q", q);
+    }
+    return params.toString();
+}
+
+function abrirReporteAccesosImpresion(soloHoy = false) {
+    const qs = _construirParamsReporte(soloHoy);
+    const url = qs ? `/api/auditoria/reporte_accesos_impresion?${qs}` : `/api/auditoria/reporte_accesos_impresion`;
+    window.open(url, '_blank');
+}
+
+function descargarReporteAccesosCsv() {
+    const qs = _construirParamsReporte(false);
+    const url = qs ? `/api/auditoria/reporte_accesos_csv?${qs}` : `/api/auditoria/reporte_accesos_csv`;
+    window.open(url, '_blank');
 }
 
 

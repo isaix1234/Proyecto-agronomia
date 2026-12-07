@@ -368,6 +368,21 @@ def registrar_movimiento_inventario():
             if not u_check:
                 id_user_val = None
 
+        docente_auto_detectado = None
+        if not id_user_val and tipo_movimiento == "USO_PRACTICA":
+            try:
+                from backend.routes.api_routes import obtener_docente_responsable_actual
+                doc = obtener_docente_responsable_actual()
+                if doc and doc.get("id"):
+                    id_user_val = doc["id"]
+                    docente_auto_detectado = doc
+                    if not motivo:
+                        motivo = f"Práctica supervisada por {doc['nombre_completo']} ({doc.get('rol', 'Docente')})"
+                    elif doc["nombre_completo"] not in motivo:
+                        motivo = f"{motivo} [Responsable detectado: {doc['nombre_completo']}]"
+            except Exception:
+                pass
+
         # =========================================================================
         # REGLA CRÍTICA DE CADUCIDAD
         # =========================================================================

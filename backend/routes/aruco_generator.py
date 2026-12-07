@@ -24,7 +24,7 @@ import cv2
 import numpy as np
 
 from backend.database import get_db_context
-from backend.models.oltp_models import Insumo, Zona
+from backend.models.oltp_models import Insumo, Zona, ConfigAruco
 
 aruco_bp = Blueprint("aruco", __name__, url_prefix="/api/aruco")
 
@@ -83,45 +83,37 @@ def get_aruco_marker_image(marker_id: int):
 def generar_hoja_impresion():
     """
     Retorna la vista imprimible lista con formato CSS @media print profesional.
-    Organiza:
-    1. Etiquetas de Mesa Grandes (10x10 cm) para delimitación espacial.
-    2. Etiquetas Miniaturas para Instrumental (3.5x3.5 cm) con identificación.
+    Respeta las configuraciones dinámicas de ConfigAruco (medida en cm, color, zona y escala).
     """
-    # Marcadores de mesa estándar según especificación
-    etiquetas_mesa = [
-        {
-            "id": 1,
-            "zona": "Zona Verde — Área Teórica",
-            "codigo": "Verde_Teoria",
-            "color_hex": "#10b981",
-            "descripcion": "Delimitación de mesa para libre tránsito, cómputo y registro.",
-            "aforo": "Aforo máx: 25 pers.",
-            "rango": "IDs 1-10"
-        },
-        {
-            "id": 11,
-            "zona": "Zona Amarilla — Suelos y pH",
-            "codigo": "Amarilla_Suelos",
-            "color_hex": "#f59e0b",
-            "descripcion": "Mesa de análisis físico-químico, potenciómetros y humedad.",
-            "aforo": "Aforo máx: 10 pers. (Agronomía)",
-            "rango": "IDs 11-20"
-        },
-        {
-            "id": 21,
-            "zona": "Zona Roja — Microbiología",
-            "codigo": "Roja_Microbiologia",
-            "color_hex": "#ef4444",
-            "descripcion": "Cabina de bioseguridad, cultivo y reactivos controlados.",
-            "aforo": "Aforo máx: 4 pers. (Acreditados)",
-            "rango": "IDs 21-30"
-        }
-    ]
-
-    # Instrumental desde la base de datos con id_aruco_asociado
+    medida_override = request.args.get("medida_cm", type=float)
+    etiquetas_mesa = []
     instrumentos = []
+    configs_por_id = {}
+
     try:
         with get_db_context() as session:
+            configs_db = (
+                session.query(ConfigAruco)
+                .filter(ConfigAruco.activo == True)
+                .order_by(ConfigAruco.marker_id.asc())
+                .all()
+            )
+            for c in configs_db:
+                configs_por_id[c.marker_id] = c
+                if c.zona_codigo != "Instrumental_Sensible":
+                    med_cm = round(float(medida_override or c.medida_cm or 10.0), 1)
+                    etiquetas_mesa.append({
+                        "id": c.marker_id,
+                        "zona": c.etiqueta,
+                        "codigo": c.zona_codigo,
+                        "color_hex": c.color_hex or "#10b981",
+                        "descripcion": f"Zona {c.zona_codigo} • Escala {c.escala_zona:.1f}x ({c.factor_ancho:.2f}×{c.factor_alto:.2f})",
+                        "aforo": "Zona Crítica" if c.es_critica else "Supervisión",
+                        "rango": f"ID #{c.marker_id}",
+                        "medida_cm": med_cm,
+                        "img_cm": round(med_cm * 0.72, 2),
+                    })
+
             insumos_db = (
                 session.query(Insumo)
                 .filter(Insumo.id_aruco_asociado != None)
@@ -129,40 +121,63 @@ def generar_hoja_impresion():
                 .all()
             )
             for ins in insumos_db:
+                cfg_inst = configs_por_id.get(ins.id_aruco_asociado)
+                med_inst = round(float(cfg_inst.medida_cm), 1) if cfg_inst else 3.5
                 instrumentos.append({
                     "id_aruco": ins.id_aruco_asociado,
                     "nombre": ins.nombre,
                     "sku": ins.codigo_sku,
                     "zona": ins.zona.nombre_zona if ins.zona else "Mesa de Prácticas",
-                    "codigo_color": ins.zona.codigo_color if ins.zona else "Amarilla_Suelos"
+                    "codigo_color": ins.zona.codigo_color if ins.zona else "Amarilla_Suelos",
+                    "medida_cm": med_inst,
+                    "img_cm": round(med_inst * 0.88, 2),
                 })
     except Exception as e:
-        print(f"[!] Error consultando instrumental en DB para hoja de impresión: {e}")
+        print(f"[!] Error consultando configuraciones/instrumental para hoja de impresión: {e}")
 
-    # Fallback si aún no hay en DB
+    if not etiquetas_mesa:
+        med_def = round(float(medida_override or 10.0), 1)
+        etiquetas_mesa = [
+            {
+                "id": 1,
+                "zona": "Zona Verde — Área Teórica",
+                "codigo": "Verde_Teoria",
+                "color_hex": "#10b981",
+                "descripcion": "Delimitación de mesa para libre tránsito, cómputo y registro.",
+                "aforo": "Aforo máx: 25 pers.",
+                "rango": "IDs 1-10",
+                "medida_cm": med_def,
+                "img_cm": round(med_def * 0.72, 2),
+            },
+            {
+                "id": 11,
+                "zona": "Zona Amarilla — Suelos y pH",
+                "codigo": "Amarilla_Suelos",
+                "color_hex": "#f59e0b",
+                "descripcion": "Mesa de análisis físico-químico, potenciómetros y humedad.",
+                "aforo": "Aforo máx: 10 pers. (Agronomía)",
+                "rango": "IDs 11-20",
+                "medida_cm": med_def,
+                "img_cm": round(med_def * 0.72, 2),
+            },
+            {
+                "id": 21,
+                "zona": "Zona Roja — Microbiología",
+                "codigo": "Roja_Microbiologia",
+                "color_hex": "#ef4444",
+                "descripcion": "Cabina de bioseguridad, cultivo y reactivos controlados.",
+                "aforo": "Zona Crítica",
+                "rango": "IDs 21-30",
+                "medida_cm": med_def,
+                "img_cm": round(med_def * 0.72, 2),
+            }
+        ]
+
     if not instrumentos:
         instrumentos = [
-            {
-                "id_aruco": 40,
-                "nombre": "Medidor de pH Digital",
-                "sku": "INS-PH-040",
-                "zona": "Mesa Técnica de Suelos",
-                "codigo_color": "Amarilla_Suelos"
-            },
-            {
-                "id_aruco": 41,
-                "nombre": "Balanza de Humedad",
-                "sku": "INS-BAL-041",
-                "zona": "Mesa Técnica de Suelos",
-                "codigo_color": "Amarilla_Suelos"
-            },
-            {
-                "id_aruco": 42,
-                "nombre": "Agitador Magnético",
-                "sku": "INS-AGI-042",
-                "zona": "Mesa General",
-                "codigo_color": "Verde_Teoria"
-            }
+            {"id_aruco": 40, "nombre": "Medidor de pH Digital", "sku": "INS-PH-040", "zona": "Mesa Técnica de Suelos", "codigo_color": "Amarilla_Suelos", "medida_cm": 3.5, "img_cm": 3.1},
+            {"id_aruco": 41, "nombre": "Balanza de Humedad", "sku": "INS-BAL-041", "zona": "Mesa Técnica de Suelos", "codigo_color": "Amarilla_Suelos", "medida_cm": 3.5, "img_cm": 3.1},
+            {"id_aruco": 42, "nombre": "Agitador Magnético", "sku": "INS-AGI-042", "zona": "Mesa General", "codigo_color": "Verde_Teoria", "medida_cm": 3.5, "img_cm": 3.1},
         ]
 
     return render_template(

@@ -37,7 +37,7 @@ A la fecha, el sistema cuenta con:
 
 ```mermaid
 gantt
-    title Cronograma de Implementación — Plataforma AgroVision E9
+    title Cronograma de Implementación — Plataforma AgroVision
     dateFormat  YYYY-MM
     section Hito 20% (Acreditado)
     Configuración de Entornos y Red Local     :done,    des1, 2026-08, 2026-09
